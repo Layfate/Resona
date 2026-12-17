@@ -466,8 +466,9 @@ export function ComparePanel({ file }: { file: FileItem }) {
             {file.name}
           </h1>
           <div className="tabular mt-0.5 flex min-h-5 items-center text-[12.5px] text-ink-3">
+            {/* pr-1: WebKit can clip the last glyph of a truncated line by a sub-pixel. */}
             {meta.length ? (
-              <span className="truncate">{meta.join(" · ")}</span>
+              <span className="truncate pr-1">{meta.join(" · ")}</span>
             ) : file.analyzing ? (
               <span className="flex items-center gap-1.5">
                 <LoaderCircle size={13} className="animate-spin" /> Analysing…
