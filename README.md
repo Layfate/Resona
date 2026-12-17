@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/compare-solarized-dark.png" alt="Resona comparing an original and an enhanced recording" width="880" />
+  <img src="docs/screenshots/macos-compare-dark.png" alt="Resona on macOS comparing an original and an enhanced recording" width="880" />
 </p>
 
 Resona is a desktop app in the spirit of [Upscayl](https://github.com/upscayl/upscayl), built for sound instead of images. Drop in a song, a voice memo or an old recording. Resona finds the problems (clipping, codec band-limiting, noise), repairs what it can, and lets you A/B the result against a loudness-matched original before you export.
@@ -45,7 +45,7 @@ Resona is a desktop app in the spirit of [Upscayl](https://github.com/upscayl/up
 
 ## Features
 
-### Status at v0.1.0
+### Status at v0.2.0
 
 | Feature | Status | What it is |
 |---|---|---|
@@ -68,14 +68,30 @@ Resona is a desktop app in the spirit of [Upscayl](https://github.com/upscayl/up
 
 ### UI
 
-- Drag and drop files or whole folders, or use the file browser.
-- Automatic diagnosis of each file: clipping, band-limit frequency, loudness, true peak and noise floor.
-- Interactive waveforms (click or drag to seek) and an average-spectrum chart, original vs enhanced, with a table view.
+One window, three columns, so every control is where you need it:
+
+- **Library** (left): your files and the batch queue, with per-file status, progress and cancel. Drag and drop files or whole folders anywhere, or use *Add files* / *Add folder*. `↑`/`↓` move through the list.
+- **Workspace** (centre): the A/B comparison at full height (two interactive waveforms, click or drag to seek), then the automatic diagnosis (clipping, band-limit frequency, loudness, true peak, noise floor), the result and an average-spectrum chart with a table view. Progress, errors and *Try again* appear right in the Enhanced lane.
+- **Inspector** (right): preset, processing stages and output format/folder, with the *Enhance* button always in view.
+- **Status bar**: engine and device, FFmpeg, file totals and the output folder, each one click from its setting.
 - Keyboard: `Space` play/pause, `A`/`B` or `Tab` to switch versions, `←`/`→` to seek 5 s.
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/macos-compare-light.png" alt="A/B comparison in the Solarized Light theme on macOS" /></td>
+    <td width="50%"><img src="docs/screenshots/macos-home.png" alt="The start screen in the Clay Light theme on macOS" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>A/B comparison · Solarized Light</sub></td>
+    <td align="center"><sub>Start screen · Clay Light</sub></td>
+  </tr>
+</table>
+
 <p align="center">
-  <img src="docs/screenshots/themes.png" alt="Theme gallery in Settings" width="720" />
+  <img src="docs/screenshots/macos-themes.png" alt="Theme gallery in Settings on macOS" width="720" />
 </p>
+
+<p align="center"><sub>Screenshots: the macOS build running with sample data. The UI is the same on Windows and Linux.</sub></p>
 
 ## Install
 
@@ -83,9 +99,9 @@ Download the installer for your platform from the [Releases](https://github.com/
 
 | Platform | File |
 |---|---|
-| Windows 10/11 (x64) | `Resona_0.1.0_x64-setup.exe` (NSIS) or `Resona_0.1.0_x64_en-US.msi` |
-| macOS 11+ (Apple Silicon) | `Resona_0.1.0_aarch64.dmg` |
-| macOS 11+ (Intel) | `Resona_0.1.0_x64.dmg` |
+| Windows 10/11 (x64) | `Resona_0.2.0_x64-setup.exe` (NSIS) or `Resona_0.2.0_x64_en-US.msi` |
+| macOS 11+ (Apple Silicon) | `Resona_0.2.0_aarch64.dmg` |
+| macOS 11+ (Intel) | `Resona_0.2.0_x64.dmg` |
 | Linux (x64) | `.AppImage`, `.deb` or `.rpm` |
 
 The installers are **not code-signed yet**. Windows SmartScreen will ask you to confirm with *More info → Run anyway*. On macOS, right-click the app and choose *Open* the first time.
@@ -106,15 +122,15 @@ Optional: install [FFmpeg](https://ffmpeg.org/) (or point Settings → AI engine
 
 ## Using Resona
 
-1. **Add audio**: drop files or folders, or click *Browse*. Each file is analysed automatically.
-2. **Pick a preset**:
+1. **Add audio**: drop files or folders anywhere in the window, or click *Browse files*. They appear in the Library on the left and are analysed automatically.
+2. **Pick a preset** in the Inspector on the right:
    - **Music**: repair clipping, gentle music-safe de-hiss, restore the top octave.
    - **Vocals**: AI noise removal for speech, podcasts and a cappella.
    - **Restoration**: stronger repair for old or degraded recordings.
    - **Custom**: change any stage. Stages are labelled `AI` or `DSP`.
-3. **Choose the output**: format, quality and folder. Originals are never overwritten.
-4. **Enhance**: one file, or *Enhance all* for the whole list.
-5. **Compare**: switch between A and B while playing. Keep *Loudness-matched* on for a fair comparison.
+3. **Choose the output** at the bottom of the Inspector: format, quality and folder. Originals are never overwritten.
+4. **Enhance**: the selected file, or *Enhance all* for the whole list. Progress shows in the Library and in the Enhanced lane.
+5. **Compare**: switch between A and B while playing. Keep *Match loudness* on for a fair comparison.
 
 ## How it works
 
