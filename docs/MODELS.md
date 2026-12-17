@@ -46,7 +46,7 @@ Models are downloaded on demand into the app data folder (`…/io.github.resona/
 2. Add a `ModelSpec` to `worker/resona_worker/models/registry.py`. It needs a pinned URL, the archive SHA-256, the per-file SHA-256s, and a description that includes honest limitations.
 3. Implement inference in `worker/resona_worker/models/`. Prefer ONNX Runtime. A PyTorch model must be optional and must not become a hard dependency of the core engine.
 4. Add a regression test against the upstream implementation (see `tests/test_deepfilternet.py`) and an objective quality test.
-5. Document it in this file and in the README's model table, and mark it *experimental* until it is evaluated.
+5. Document it in this file and in the model table in [FEATURES.md](FEATURES.md), and mark it *experimental* until it is evaluated.
 
 ## Candidates evaluated but not shipped (v0.1.0)
 
