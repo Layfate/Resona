@@ -4,7 +4,7 @@ Thanks for helping. Resona aims to be a trustworthy, local and free audio restor
 
 ## Ground rules
 
-1. **Honesty over hype.** A feature is *working* only when it has tests that check what it claims. New or unvalidated features ship as *experimental* and are labelled that way in the UI and the README. Never claim that lost audio is "recovered".
+1. **Honesty over hype.** A feature is *working* only when it has tests that check what it claims. New or unvalidated features ship as *experimental* and are labelled that way in the UI and in [docs/FEATURES.md](docs/FEATURES.md). Never claim that lost audio is "recovered".
 2. **Audio fidelity.**
    - Never change duration or channel alignment.
    - Never clip.
