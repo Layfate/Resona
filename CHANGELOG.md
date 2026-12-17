@@ -2,6 +2,23 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] — 2026-12-17
+
+A reorganised, faster interface. Processing, the worker and the AI engine are unchanged, so an installed engine and models keep working.
+
+### Changed
+- Reorganised the interface into three columns: a Library rail with the file list and queue on the left, the A/B workspace in the centre, and an Inspector with preset, stages and output on the right. The output settings and the Enhance button are always visible.
+- The compare view now takes the full height (the bottom file strip is gone), so Diagnosis, Result and Spectrum fit without being cut off.
+- Job progress, cancel, errors and Try again now appear in the Enhanced lane, where the result will show up.
+- New status bar with engine state, FFmpeg, file totals and the output folder. Each item opens the matching settings or folder.
+- Arrow keys, Home and End move through the file list. The empty state explains the three-step workflow.
+- Settings dialog: icons in the navigation and a heading for each pane.
+
+### Performance
+- Playback no longer re-renders the compare view ten times a second: the clock updates on its own, once per second.
+- File rows and the spectrum chart only re-render when their own data changes, so progress events in a long batch stay cheap.
+- The Settings dialog loads on first open, which trims the startup bundle.
+
 ## [0.1.0] — 2026-11-15
 
 First public MVP.

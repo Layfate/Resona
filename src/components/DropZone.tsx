@@ -1,5 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { FolderInput, Upload } from "lucide-react";
+import { AudioLines, FolderPlus, Headphones, SlidersHorizontal, Upload } from "lucide-react";
+import type { ReactNode } from "react";
 import { useStore } from "../store";
 import { EngineSetup } from "./EngineSetup";
 import { Logo } from "./Logo";
@@ -19,6 +20,20 @@ export async function pickFolder(addFiles: (p: string[]) => Promise<void>) {
   if (typeof dir === "string") await addFiles([dir]);
 }
 
+function Step({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
+  return (
+    <li className="flex min-w-0 flex-1 gap-2.5">
+      <span className="mt-0.5 shrink-0 text-brand" aria-hidden>
+        {icon}
+      </span>
+      <div className="min-w-0">
+        <div className="text-[13px] font-medium text-ink">{title}</div>
+        <div className="text-[12px] leading-snug text-ink-3">{text}</div>
+      </div>
+    </li>
+  );
+}
+
 export function DropZone({ dragging }: { dragging: boolean }) {
   const addFiles = useStore((s) => s.addFiles);
   const appInfo = useStore((s) => s.appInfo);
@@ -27,22 +42,21 @@ export function DropZone({ dragging }: { dragging: boolean }) {
   const exts = appInfo?.audioExtensions ?? ["wav", "flac", "mp3"];
 
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-6 overflow-auto p-8">
+    <div className="flex min-h-full flex-col items-center justify-center gap-5 p-8">
       {/* Clicking anywhere opens the file picker; keyboard users use the buttons inside. */}
       <div
         onClick={() => void pickFiles(exts, addFiles)}
         className={cx(
-          "brand-gradient group flex w-full max-w-2xl cursor-pointer flex-col items-center gap-5 rounded-3xl border-2 border-dashed px-10 py-14 text-center transition-all",
+          "brand-gradient flex w-full max-w-2xl cursor-pointer flex-col items-center gap-5 rounded-2xl border-2 border-dashed px-10 py-12 text-center transition-[border-color,background-color,transform] duration-200",
           dragging ? "scale-[1.01] border-accent bg-accent-soft" : "border-line-strong hover:border-accent/60",
         )}
       >
-        <div className="relative">
-          <div className="absolute inset-2 rounded-3xl bg-warn/25 blur-2xl transition-opacity group-hover:opacity-100" />
-          <Logo size={88} className="relative rounded-3xl" />
-        </div>
+        <Logo size={72} className="rounded-2xl" />
         <div>
-          <div className="text-xl font-semibold tracking-tight">{dragging ? "Drop to add" : "Drop audio files or folders here"}</div>
-          <div className="mt-1.5 text-sm text-ink-3">
+          <div className="text-xl font-semibold tracking-tight text-balance">
+            {dragging ? "Drop to add" : "Drop audio files or folders here"}
+          </div>
+          <div className="mx-auto mt-1.5 max-w-md text-sm text-ink-3">
             {exts
               .slice(0, 9)
               .map((e) => e.toUpperCase())
@@ -55,14 +69,21 @@ export function DropZone({ dragging }: { dragging: boolean }) {
             <Upload size={15} /> Browse files
           </Button>
           <Button onClick={() => void pickFolder(addFiles)}>
-            <FolderInput size={15} /> Add folder
+            <FolderPlus size={15} /> Add folder
           </Button>
         </div>
       </div>
-      {!engineInfo && !engineLoading && (
+
+      {!engineInfo && !engineLoading ? (
         <div className="w-full max-w-2xl">
           <EngineSetup compact />
         </div>
+      ) : (
+        <ol className="flex w-full max-w-2xl gap-6 px-2" aria-label="How it works">
+          <Step icon={<AudioLines size={16} />} title="Add audio" text="Each file is analysed for clipping, noise and cut-offs." />
+          <Step icon={<SlidersHorizontal size={16} />} title="Choose a preset" text="Fine-tune the stages on the right if you like." />
+          <Step icon={<Headphones size={16} />} title="Enhance and compare" text="Switch A/B at matched loudness to hear the difference." />
+        </ol>
       )}
     </div>
   );

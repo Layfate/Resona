@@ -8,11 +8,13 @@ import {
   LoaderCircle,
   Pause,
   Play,
+  RotateCcw,
   Scale,
   SkipBack,
   Square,
   TriangleAlert,
   Volume2,
+  Wand2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, errorMessage, fileUrl } from "../lib/api";
@@ -22,14 +24,15 @@ import { alpha, useThemeColors } from "../lib/useThemeColors";
 import type { Analysis, Job, JobResult } from "../lib/types";
 import { jobForFile, useStore, type FileItem } from "../store";
 import { SpectrumChart } from "./SpectrumChart";
-import { Badge, Button, IconButton, ProgressBar, Segmented, Switch, cx } from "./ui";
+import { hasAnyStage, presetName } from "../lib/presets";
+import { Badge, Button, IconButton, Kbd, ProgressBar, Segmented, Switch, cx } from "./ui";
 import { Waveform, type WaveformHandle } from "./Waveform";
 
 function Card({ title, children, aside, className }: { title: string; children: ReactNode; aside?: ReactNode; className?: string }) {
   return (
     <section className={cx("panel p-4", className)}>
-      <div className="mb-3 flex items-center justify-between">
-        <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">{title}</h3>
+      <div className="mb-3 flex min-h-6 items-center justify-between gap-2">
+        <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
         {aside}
       </div>
       {children}
@@ -168,43 +171,70 @@ function ResultSummary({ result }: { result: JobResult }) {
   );
 }
 
-function JobStatusBar({ job, onCancel }: { job: Job; onCancel: () => void }) {
-  if (job.status === "queued" || job.status === "running") {
+function EnhancedLane({ file, job, loadingB }: { file: FileItem; job?: Job; loadingB: boolean }) {
+  const enhance = useStore((s) => s.enhance);
+  const cancelFile = useStore((s) => s.cancelFile);
+  const engineInfo = useStore((s) => s.engineInfo);
+  const stages = useStore((s) => s.stages);
+  const preset = useStore((s) => s.preset);
+  const canEnhance = !!engineInfo && hasAnyStage(stages);
+  const box = "flex h-[96px] items-center justify-center gap-3 rounded-lg border border-dashed px-4 text-[13px]";
+
+  if (job && (job.status === "queued" || job.status === "running")) {
     return (
-      <div className="panel animate-in flex items-center gap-4 px-4 py-3">
+      <div className={cx(box, "border-line-strong")} role="status">
         <LoaderCircle size={18} className="shrink-0 animate-spin text-brand" />
-        <div className="min-w-0 flex-1">
-          <div className="mb-1.5 flex items-center justify-between text-[13px]">
-            <span className="font-medium">{job.status === "queued" ? "Waiting in queue" : (STAGE_LABELS[job.stage] ?? job.message)}</span>
+        <div className="min-w-0 max-w-md flex-1">
+          <div className="mb-1.5 flex items-center justify-between gap-3">
+            <span className="truncate font-medium">
+              {job.status === "queued" ? "Waiting in queue" : (STAGE_LABELS[job.stage] ?? job.message)}
+            </span>
             <span className="tabular text-ink-3">{Math.round(job.progress * 100)}%</span>
           </div>
           <ProgressBar value={job.progress} indeterminate={job.status === "queued"} />
         </div>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
-          <Square size={13} /> Cancel
+        <Button size="sm" variant="ghost" onClick={() => void cancelFile(file.id)}>
+          <Square size={12} /> Cancel
         </Button>
       </div>
     );
   }
-  if (job.status === "failed") {
+  if (job?.status === "failed") {
     return (
-      <div className="animate-in flex items-start gap-3 rounded-xl border border-danger/40 bg-danger/8 px-4 py-3 text-[13px]">
-        <CircleAlert size={18} className="mt-px shrink-0 text-danger" />
-        <div className="selectable min-w-0">
+      <div className={cx(box, "justify-between border-danger/40 bg-danger/5")} role="alert">
+        <CircleAlert size={18} className="shrink-0 text-danger" />
+        <div className="selectable min-w-0 flex-1">
           <div className="font-medium text-danger">Processing failed</div>
-          <div className="mt-0.5 text-ink-2">{job.error?.message ?? job.message}</div>
+          <div className="line-clamp-2 text-xs text-ink-2">{job.error?.message ?? job.message}</div>
         </div>
+        <Button size="sm" disabled={!canEnhance} onClick={() => void enhance([file.id])}>
+          <RotateCcw size={13} /> Try again
+        </Button>
       </div>
     );
   }
-  return null;
+  if (job?.status === "done" && loadingB) {
+    return (
+      <div className={cx(box, "border-line text-ink-3")}>
+        <LoaderCircle size={15} className="animate-spin" /> Loading the enhanced audio…
+      </div>
+    );
+  }
+  return (
+    <div className={cx(box, "border-line text-ink-3")}>
+      <span>{job?.status === "cancelled" ? "Cancelled." : "Not enhanced yet."}</span>
+      <Button size="sm" disabled={!canEnhance || !file.analysis} onClick={() => void enhance([file.id])}>
+        <Wand2 size={14} /> Enhance with {presetName(preset)}
+      </Button>
+    </div>
+  );
 }
+
 
 export function ComparePanel({ file }: { file: FileItem }) {
   const jobs = useStore((s) => s.jobs);
   const settings = useStore((s) => s.settings);
   const updateSettings = useStore((s) => s.updateSettings);
-  const cancelFile = useStore((s) => s.cancelFile);
   const toast = useStore((s) => s.toast);
   const job = jobForFile(file, jobs);
   const result = job?.status === "done" ? job.result : null;
@@ -217,7 +247,16 @@ export function ComparePanel({ file }: { file: FileItem }) {
   const laneA = useRef<WaveformHandle>(null);
   const laneB = useRef<WaveformHandle>(null);
   const [playing, setPlaying] = useState(false);
-  const [time, setTime] = useState(0);
+  // The clock is written straight to the DOM: a React state update ten times a second
+  // would re-render the whole panel (waveforms, cards, spectrum) during playback.
+  const clockRef = useRef<HTMLSpanElement>(null);
+  const shownSecond = useRef(-1);
+  const showTime = useCallback((t: number) => {
+    const sec = Math.floor(Math.max(0, t));
+    if (sec === shownSecond.current || !clockRef.current) return;
+    shownSecond.current = sec;
+    clockRef.current.textContent = formatTime(sec);
+  }, []);
   const [chosenSide, setActive] = useState<Side>("a");
   const [aState, setAState] = useState<"loading" | "ready" | "error">("loading");
   // Path of the enhanced file currently loaded into side B (or that failed to load).
@@ -228,7 +267,7 @@ export function ComparePanel({ file }: { file: FileItem }) {
     const p = getPlayer();
     p.onEnded = () => {
       setPlaying(false);
-      setTime(0);
+      showTime(0);
       laneA.current?.setTime(0);
       laneB.current?.setTime(0);
     };
@@ -236,7 +275,7 @@ export function ComparePanel({ file }: { file: FileItem }) {
       p.dispose();
       playerRef.current = null;
     };
-  }, [getPlayer]);
+  }, [getPlayer, showTime]);
 
   const duration = analysis?.info.duration ?? result?.durationIn ?? 0;
 
@@ -324,30 +363,26 @@ export function ComparePanel({ file }: { file: FileItem }) {
   useEffect(() => {
     if (!playing) return;
     let raf = 0;
-    let lastText = 0;
-    const loop = (ts: number) => {
+    const loop = () => {
       const p = getPlayer();
       p.tick();
       const t = p.currentTime;
       laneA.current?.setTime(t);
       laneB.current?.setTime(t);
-      if (ts - lastText > 100) {
-        setTime(t);
-        lastText = ts;
-      }
+      showTime(t);
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [playing, getPlayer]);
+  }, [playing, getPlayer, showTime]);
 
   const seek = useCallback((t: number) => {
     const p = getPlayer();
     p.seek(t);
-    setTime(t);
+    showTime(t);
     laneA.current?.setTime(t);
     laneB.current?.setTime(t);
-  }, [getPlayer]);
+  }, [getPlayer, showTime]);
 
   const togglePlay = useCallback(() => {
     const p = getPlayer();
@@ -385,32 +420,60 @@ export function ComparePanel({ file }: { file: FileItem }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [togglePlay, choose, seek, loaded.b, getPlayer]);
 
-  const busy = job && (job.status === "queued" || job.status === "running");
   const info = analysis?.info;
+  const meta = info
+    ? [
+        info.format.toUpperCase(),
+        `${(info.sampleRate / 1000).toFixed(info.sampleRate % 1000 ? 1 : 0)} kHz`,
+        info.channels === 1 ? "Mono" : info.channels === 2 ? "Stereo" : `${info.channels} ch`,
+        formatTime(info.duration),
+        analysis?.loudnessLufs != null ? formatDb(analysis.loudnessLufs, "LUFS") : null,
+      ].filter(Boolean)
+    : [];
+  const lanes = [
+    {
+      side: "a" as const,
+      label: "Original",
+      peaks: analysis?.peaks,
+      color: colors.original,
+      ready: loaded.a,
+      sub: analysis ? formatDb(result?.inputLufs ?? analysis.loudnessLufs, "LUFS") : "",
+      ref: laneA,
+    },
+    {
+      side: "b" as const,
+      label: "Enhanced",
+      peaks: result?.outputPeaks,
+      color: colors.enhanced,
+      ready: loaded.b,
+      sub: result ? formatDb(result.outputLufs, "LUFS") : "",
+      ref: laneB,
+    },
+  ];
+  const levelOffset =
+    matched && result && (Math.abs(gains.a - 1) > 0.01 || Math.abs(gains.b - 1) > 0.01)
+      ? gains.a < 1
+        ? `A ${formatDb(20 * Math.log10(gains.a))}`
+        : `B ${formatDb(20 * Math.log10(gains.b))}`
+      : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-5 p-6">
+    <div className="@container mx-auto flex w-full max-w-[1120px] flex-col gap-4 p-5 xl:p-6">
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="selectable truncate text-lg font-semibold tracking-tight" title={file.path}>
+          <h1 className="selectable truncate text-[17px] font-semibold tracking-tight" title={file.path}>
             {file.name}
           </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            {info ? (
-              <>
-                <Badge>{info.format}</Badge>
-                <Badge>{(info.sampleRate / 1000).toFixed(info.sampleRate % 1000 ? 1 : 0)} kHz</Badge>
-                <Badge>{info.channels === 1 ? "Mono" : info.channels === 2 ? "Stereo" : `${info.channels} ch`}</Badge>
-                <Badge>{formatTime(info.duration)}</Badge>
-                {analysis?.loudnessLufs != null && <Badge>{formatDb(analysis.loudnessLufs, "LUFS")}</Badge>}
-              </>
+          <div className="tabular mt-0.5 flex min-h-5 items-center text-[12.5px] text-ink-3">
+            {meta.length ? (
+              <span className="truncate">{meta.join(" · ")}</span>
             ) : file.analyzing ? (
-              <span className="flex items-center gap-1.5 text-xs text-ink-3">
+              <span className="flex items-center gap-1.5">
                 <LoaderCircle size={13} className="animate-spin" /> Analysing…
               </span>
             ) : file.analysisError ? (
-              <span className="text-xs text-danger">{file.analysisError}</span>
+              <span className="text-danger">{file.analysisError}</span>
             ) : null}
           </div>
         </div>
@@ -421,64 +484,40 @@ export function ComparePanel({ file }: { file: FileItem }) {
         )}
       </div>
 
-      {job && <JobStatusBar job={job} onCancel={() => void cancelFile(file.id)} />}
-
       {/* Waveforms + transport */}
-      <section className="panel overflow-hidden">
-        {[
-          {
-            side: "a" as const,
-            label: "Original",
-            peaks: analysis?.peaks,
-            color: colors.original,
-            ready: loaded.a,
-            sub: analysis ? formatDb(result?.inputLufs ?? analysis.loudnessLufs, "LUFS") : "",
-            ref: laneA,
-          },
-          {
-            side: "b" as const,
-            label: "Enhanced",
-            peaks: result?.outputPeaks,
-            color: colors.enhanced,
-            ready: loaded.b,
-            sub: result ? formatDb(result.outputLufs, "LUFS") : "",
-            ref: laneB,
-          },
-        ].map((lane) => {
+      <section className="panel overflow-hidden" aria-label="A/B comparison">
+        {lanes.map((lane) => {
           const isActive = active === lane.side && lane.ready;
           return (
             <div
               key={lane.side}
-              className={cx(
-                "relative border-b border-line px-5 pb-3.5 pt-3 transition-colors",
-                isActive ? "bg-panel-2" : "",
-              )}
+              className={cx("border-b border-line px-4 pb-3.5 pt-2.5 transition-colors duration-200 xl:px-5", isActive && "bg-panel-2")}
             >
-              {isActive && <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: lane.color }} />}
-              <div className="mb-1.5 flex items-center gap-2">
+              <div className="mb-1.5 flex min-h-7 items-center gap-2">
                 <button
                   type="button"
                   disabled={!lane.ready}
                   onClick={() => choose(lane.side)}
                   aria-pressed={isActive}
+                  title={`Listen to ${lane.label.toLowerCase()} (${lane.side.toUpperCase()})`}
                   className={cx(
-                    "flex items-center gap-2 rounded-md px-1.5 py-0.5 text-[13px] font-semibold transition-colors disabled:cursor-default",
-                    isActive ? "text-ink" : "text-ink-2 hover:text-ink",
+                    "-ml-1.5 flex items-center gap-2 rounded-md px-1.5 py-0.5 text-[13px] font-semibold transition-colors disabled:cursor-default",
+                    isActive ? "text-ink" : "text-ink-2 enabled:hover:text-ink",
                   )}
                 >
                   <span className="h-2.5 w-2.5 rounded-full" style={{ background: lane.color }} />
                   {lane.label}
-                  <kbd className="rounded border border-line px-1 text-[10px] font-medium text-ink-3">{lane.side.toUpperCase()}</kbd>
+                  <Kbd>{lane.side.toUpperCase()}</Kbd>
                 </button>
-                {isActive && (
-                  <span className="flex items-center gap-1 text-[11px] text-brand">
-                    <Headphones size={12} /> listening
+                {isActive && loaded.b && (
+                  <span className="animate-in flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-brand">
+                    <Headphones size={11} /> Listening
                   </span>
                 )}
-                <span className="tabular ml-auto text-[11px] text-ink-3">{lane.sub}</span>
+                <span className="tabular ml-auto text-[11.5px] text-ink-3">{lane.sub}</span>
               </div>
               {lane.peaks && duration > 0 ? (
-                <div className={cx("transition-opacity", !isActive && loaded.b && "opacity-60")}>
+                <div className={cx("transition-opacity duration-200", !isActive && loaded.b && "opacity-55")}>
                   <Waveform
                     ref={lane.ref}
                     peaks={lane.peaks}
@@ -488,76 +527,66 @@ export function ComparePanel({ file }: { file: FileItem }) {
                     onSeek={seek}
                   />
                 </div>
+              ) : lane.side === "b" ? (
+                <EnhancedLane file={file} job={job} loadingB={loading.b} />
               ) : (
                 <div className="flex h-[96px] items-center justify-center rounded-lg border border-dashed border-line text-[13px] text-ink-3">
-                  {lane.side === "a"
-                    ? file.analyzing
-                      ? "Reading waveform…"
-                      : "Waveform appears after analysis"
-                    : busy
-                      ? "Enhancing…"
-                      : "Press Enhance to create the restored version"}
+                  {file.analyzing ? "Reading waveform…" : (file.analysisError ?? "Waveform appears after analysis")}
                 </div>
               )}
             </div>
           );
         })}
 
-        <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-          <IconButton label="Back to start" onClick={() => seek(0)} disabled={!loaded.a}>
-            <SkipBack size={16} />
-          </IconButton>
-          <button
-            type="button"
-            aria-label={playing ? "Pause" : "Play"}
-            title="Play / pause (Space)"
-            onClick={togglePlay}
-            disabled={!loaded.a}
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[0_6px_18px_-6px_var(--accent)] transition-transform hover:scale-105 active:scale-95 disabled:opacity-40"
-          >
-            {loading.a ? (
-              <LoaderCircle size={18} className="animate-spin" />
-            ) : playing ? (
-              <Pause size={18} fill="currentColor" />
-            ) : (
-              <Play size={18} fill="currentColor" className="translate-x-px" />
-            )}
-          </button>
-          <span className="tabular w-[92px] text-[13px] text-ink-2">
-            {formatTime(time)} / {formatTime(duration)}
-          </span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 xl:px-4">
+          <div className="flex items-center gap-1.5">
+            <IconButton label="Back to start" onClick={() => seek(0)} disabled={!loaded.a}>
+              <SkipBack size={16} />
+            </IconButton>
+            <button
+              type="button"
+              aria-label={playing ? "Pause" : "Play"}
+              title="Play / pause (Space)"
+              onClick={togglePlay}
+              disabled={!loaded.a}
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[0_4px_14px_-6px_var(--accent)] transition-[transform,background-color] duration-150 hover:bg-accent-strong active:scale-95 disabled:opacity-40"
+            >
+              {loading.a ? (
+                <LoaderCircle size={18} className="animate-spin" />
+              ) : playing ? (
+                <Pause size={18} fill="currentColor" />
+              ) : (
+                <Play size={18} fill="currentColor" className="translate-x-px" />
+              )}
+            </button>
+            <span className="tabular min-w-[84px] pl-1 text-[13px] text-ink-2">
+              <span ref={clockRef}>{formatTime(0)}</span> <span className="text-ink-3">/ {formatTime(duration)}</span>
+            </span>
+          </div>
           <Segmented
             label="Listen to"
             value={active}
             onChange={choose}
             options={[
-              { value: "a", label: "A · Original", title: "Original (A)" },
-              { value: "b", label: loading.b ? "B · Loading…" : "B · Enhanced", title: "Enhanced (B)", disabled: !loaded.b },
+              { value: "a", label: "Original", title: "Original (A)" },
+              { value: "b", label: loading.b ? "Loading…" : "Enhanced", title: "Enhanced (B, Tab toggles)", disabled: !loaded.b },
             ]}
           />
           <label
             className="flex items-center gap-2 text-xs text-ink-2"
             title="Play both versions at the same integrated loudness, so you hear the processing rather than a volume change."
           >
-            <Scale size={14} />
-            Loudness-matched
-            <Switch
-              checked={matched}
-              onChange={(v) => void updateSettings({ loudnessMatchedAb: v })}
-              label="Loudness-matched comparison"
-            />
+            <Switch checked={matched} onChange={(v) => void updateSettings({ loudnessMatchedAb: v })} label="Loudness-matched comparison" />
+            <Scale size={14} className="text-ink-3" aria-hidden />
+            Match loudness
+            {levelOffset && <span className="tabular text-[11px] text-ink-3">({levelOffset})</span>}
           </label>
-          {matched && result && (Math.abs(gains.a - 1) > 0.01 || Math.abs(gains.b - 1) > 0.01) && (
-            <span className="tabular text-[11px] text-ink-3">
-              ({gains.a < 1 ? `A ${formatDb(20 * Math.log10(gains.a))}` : `B ${formatDb(20 * Math.log10(gains.b))}`})
-            </span>
-          )}
           <div className="ml-auto flex items-center gap-2">
-            <Volume2 size={15} className="text-ink-3" />
+            <Volume2 size={15} className="text-ink-3" aria-hidden />
             <input
               type="range"
               aria-label="Volume"
-              className="slider w-24"
+              className="slider w-20"
               min={0}
               max={1}
               step={0.01}
@@ -569,7 +598,7 @@ export function ComparePanel({ file }: { file: FileItem }) {
         </div>
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="grid gap-4 @2xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <Card title="Diagnosis">
           {analysis ? (
             <Diagnosis analysis={analysis} />
@@ -577,13 +606,13 @@ export function ComparePanel({ file }: { file: FileItem }) {
             <div className="text-[13px] text-ink-3">{file.analyzing ? "Analysing the recording…" : "No analysis yet."}</div>
           )}
         </Card>
-        <Card title={result ? "Result" : "What happens next"}>
+        <Card title={result ? "Result" : "Before you enhance"}>
           {result ? (
             <ResultSummary result={result} />
           ) : (
-            <p className="text-[13px] leading-relaxed text-ink-2">
-              Choose a preset and press <span className="font-semibold text-ink">Enhance</span>. Processing runs locally on your
-              computer. Loudness is matched to the original and true peaks are kept below{" "}
+            <p className="max-w-prose text-[13px] leading-relaxed text-ink-2">
+              Pick a preset on the right and press <span className="font-semibold text-ink">Enhance</span>. Processing runs
+              locally on your computer. Loudness is matched to the original and true peaks are kept below{" "}
               {formatDb(settings?.truePeakDb ?? -1, "dBTP")}, so the comparison is fair and nothing clips.
             </p>
           )}

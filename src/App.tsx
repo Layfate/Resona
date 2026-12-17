@@ -1,14 +1,17 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { LoaderCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { ComparePanel } from "./components/ComparePanel";
 import { DropZone } from "./components/DropZone";
-import { FileQueue } from "./components/FileQueue";
-import { SettingsDialog } from "./components/SettingsDialog";
-import { Sidebar } from "./components/Sidebar";
+import { Inspector } from "./components/Inspector";
+import { Library } from "./components/Library";
+import { StatusBar } from "./components/StatusBar";
 import { Toasts } from "./components/Toasts";
 import { isTauri } from "./lib/api";
 import { analyzePending, useStore } from "./store";
+
+// Settings (theme gallery, engine and model management) load on first open.
+const SettingsDialog = lazy(() => import("./components/SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
 
 export default function App() {
   const ready = useStore((s) => s.ready);
@@ -17,6 +20,7 @@ export default function App() {
   const selectedId = useStore((s) => s.selectedId);
   const engineInfo = useStore((s) => s.engineInfo);
   const addFiles = useStore((s) => s.addFiles);
+  const settingsOpen = useStore((s) => s.settingsOpen);
   const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
@@ -56,20 +60,29 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-full">
-      <Sidebar />
-      <main className="relative flex min-w-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {selected ? <ComparePanel key={selected.id} file={selected} /> : <DropZone dragging={dragging} />}
-        </div>
-        {files.length > 0 && <FileQueue />}
-        {dragging && files.length > 0 && (
-          <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-3xl border-2 border-dashed border-accent bg-accent-soft backdrop-blur-[2px]">
-            <div className="text-lg font-semibold text-brand">Drop to add to the list</div>
+    <div className="flex h-full flex-col">
+      <div className="flex min-h-0 flex-1">
+        <Library />
+        <main className="relative flex min-w-0 flex-1 flex-col" aria-label="Workspace">
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {selected ? <ComparePanel key={selected.id} file={selected} /> : <DropZone dragging={dragging} />}
           </div>
-        )}
-      </main>
-      <SettingsDialog />
+          {dragging && files.length > 0 && (
+            <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-accent bg-accent-soft">
+              <div className="rounded-lg bg-elev px-4 py-2 text-[15px] font-semibold text-brand shadow-[var(--shadow)]">
+                Drop to add to the list
+              </div>
+            </div>
+          )}
+        </main>
+        <Inspector />
+      </div>
+      <StatusBar />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsDialog />
+        </Suspense>
+      )}
       <Toasts />
     </div>
   );

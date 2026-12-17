@@ -1,6 +1,20 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { BadgeCheck, Download, ExternalLink, Gauge, LoaderCircle, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import {
+  BadgeCheck,
+  Boxes,
+  Cpu,
+  Download,
+  ExternalLink,
+  Gauge,
+  Info,
+  LoaderCircle,
+  Palette,
+  RefreshCw,
+  ShieldCheck,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api, errorMessage } from "../lib/api";
 import { formatBytes, formatDb } from "../lib/format";
@@ -11,11 +25,11 @@ import { ThemePicker } from "./ThemePicker";
 import { Badge, Button, Dialog, Field, ProgressBar, Segmented, Select, Switch, cx } from "./ui";
 
 const TABS = [
-  { id: "general", label: "Appearance & output" },
-  { id: "processing", label: "Processing" },
-  { id: "engine", label: "AI engine" },
-  { id: "models", label: "Models" },
-  { id: "about", label: "About" },
+  { id: "general", label: "Appearance & output", icon: Palette, hint: "Theme, output folder and file naming." },
+  { id: "processing", label: "Processing", icon: SlidersHorizontal, hint: "Device, sample rate, loudness and performance." },
+  { id: "engine", label: "AI engine", icon: Cpu, hint: "The private Python runtime that runs the AI and DSP stages." },
+  { id: "models", label: "Models", icon: Boxes, hint: "Downloadable AI models, verified before use." },
+  { id: "about", label: "About", icon: Info, hint: "Version, limits, logs and benchmark." },
 ];
 
 function PathField({
@@ -427,10 +441,11 @@ export function SettingsDialog() {
   }
   if (!settings) return null;
   const set = (p: Partial<Settings>) => void updateSettings(p);
+  const current = TABS.find((t) => t.id === tab) ?? TABS[0];
   return (
     <Dialog open={settingsOpen} onClose={closeSettings} title="Settings" wide>
       <div className="flex min-h-[520px]">
-        <nav className="w-44 shrink-0 border-r border-line p-2" aria-label="Settings sections">
+        <nav className="w-52 shrink-0 border-r border-line bg-elev p-2" aria-label="Settings sections">
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -438,15 +453,20 @@ export function SettingsDialog() {
               onClick={() => setTab(t.id)}
               aria-current={tab === t.id}
               className={cx(
-                "mb-0.5 block w-full rounded-lg px-3 py-2 text-left text-[13px] transition-colors",
+                "mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] transition-colors",
                 tab === t.id ? "bg-accent-soft font-medium text-brand" : "text-ink-2 hover:bg-panel-2 hover:text-ink",
               )}
             >
+              <t.icon size={15} className="shrink-0" aria-hidden />
               {t.label}
             </button>
           ))}
         </nav>
-        <div className="min-w-0 flex-1 overflow-auto px-6 py-4">
+        <div className="min-w-0 flex-1 overflow-auto px-6 pb-5 pt-4">
+          <div className="mb-3 border-b border-line pb-3">
+            <h3 className="text-[15px] font-semibold text-ink">{current.label}</h3>
+            <p className="mt-0.5 text-xs text-ink-3">{current.hint}</p>
+          </div>
           {tab === "general" && <General s={settings} set={set} />}
           {tab === "processing" && <Processing s={settings} set={set} />}
           {tab === "engine" && <Engine s={settings} set={set} />}

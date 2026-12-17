@@ -6,7 +6,7 @@ export function Toasts() {
   const toasts = useStore((s) => s.toasts);
   const dismiss = useStore((s) => s.dismissToast);
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[360px] flex-col gap-2" aria-live="polite">
+    <div className="pointer-events-none fixed bottom-10 right-[312px] z-50 flex w-[340px] xl:right-[344px] flex-col gap-2" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} role={t.kind === "error" ? "alert" : "status"} className="panel animate-in pointer-events-auto flex gap-3 p-3.5">
           <span className="mt-px shrink-0">

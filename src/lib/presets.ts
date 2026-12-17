@@ -57,3 +57,7 @@ export function requiredModels(stages: Stages): string[] {
 export function hasAnyStage(stages: Stages): boolean {
   return stages.declip.enabled || stages.denoise.enabled || stages.vocal.enabled || stages.bandwidth.enabled;
 }
+
+export function presetName(id: PresetId): string {
+  return id === "custom" ? "Custom" : PRESETS[id].name;
+}
