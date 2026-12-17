@@ -16,7 +16,7 @@ export type ThemeId =
 
 export interface ThemeTokens {
   bg: string; // main canvas
-  elev: string; // sidebar & bottom bar
+  elev: string; // side rails & status bar
   panel: string; // cards
   panel2: string; // inputs, hovered rows
   line: string;

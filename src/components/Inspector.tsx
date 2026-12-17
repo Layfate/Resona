@@ -1,0 +1,303 @@
+import { open } from "@tauri-apps/plugin-dialog";
+import { Folder, History, Mic, Music2, SlidersHorizontal, Sparkles, Wand2 } from "lucide-react";
+import type { ReactNode } from "react";
+import { PRESETS, PRESET_ORDER, hasAnyStage, presetName } from "../lib/presets";
+import type { ExportFormat, PresetId } from "../lib/types";
+import { jobForFile, useStore } from "../store";
+import { Badge, Button, SectionHeading, Segmented, Select, Slider, Switch, cx } from "./ui";
+
+const PRESET_ICONS: Record<PresetId, ReactNode> = {
+  music: <Music2 size={15} />,
+  vocals: <Mic size={15} />,
+  restoration: <History size={15} />,
+  custom: <SlidersHorizontal size={15} />,
+};
+
+const FORMATS: Array<{ value: ExportFormat; label: string; ffmpeg?: boolean; lossless: boolean }> = [
+  { value: "flac", label: "FLAC", lossless: true },
+  { value: "wav", label: "WAV", lossless: true },
+  { value: "aiff", label: "AIFF", lossless: true },
+  { value: "mp3", label: "MP3", lossless: false },
+  { value: "ogg", label: "Ogg Vorbis", lossless: false },
+  { value: "opus", label: "Opus", lossless: false },
+  { value: "m4a", label: "AAC (.m4a)", ffmpeg: true, lossless: false },
+  { value: "alac", label: "ALAC (.m4a)", ffmpeg: true, lossless: true },
+];
+
+function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="px-4 pb-5 pt-4 xl:px-5">
+      <SectionHeading aside={aside}>{title}</SectionHeading>
+      {children}
+    </section>
+  );
+}
+
+function Stage({
+  title,
+  kind,
+  hint,
+  enabled,
+  onToggle,
+  children,
+}: {
+  title: string;
+  kind: "AI" | "DSP";
+  hint: string;
+  enabled: boolean;
+  onToggle: (v: boolean) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="py-3 first:pt-0 last:pb-0">
+      <div className="flex items-center gap-2">
+        <span className={cx("text-[13.5px] font-medium transition-colors", enabled ? "text-ink" : "text-ink-2")}>{title}</span>
+        <Badge tone={kind === "DSP" ? "dsp" : "ai"}>{kind}</Badge>
+        <span className="ml-auto">
+          <Switch checked={enabled} onChange={onToggle} label={title} />
+        </span>
+      </div>
+      <p className="mt-1 pr-1 text-[12px] leading-relaxed text-ink-3">{hint}</p>
+      {enabled && children && <div className="animate-in mt-3 space-y-3">{children}</div>}
+    </div>
+  );
+}
+
+/** Right-hand rail: what to do to the audio (preset, stages, output) and the action that does it. */
+export function Inspector() {
+  const preset = useStore((s) => s.preset);
+  const stages = useStore((s) => s.stages);
+  const setPreset = useStore((s) => s.setPreset);
+  const updateStage = useStore((s) => s.updateStage);
+  const settings = useStore((s) => s.settings);
+  const updateSettings = useStore((s) => s.updateSettings);
+  const outputDir = useStore((s) => s.outputDir);
+  const setOutputDir = useStore((s) => s.setOutputDir);
+  const engineInfo = useStore((s) => s.engineInfo);
+  const files = useStore((s) => s.files);
+  const selectedId = useStore((s) => s.selectedId);
+  const jobs = useStore((s) => s.jobs);
+  const enhance = useStore((s) => s.enhance);
+  const openSettings = useStore((s) => s.openSettings);
+
+  const hasFfmpeg = !!engineInfo?.ffmpeg.path;
+  const selected = files.find((f) => f.id === selectedId);
+  const selectedJob = jobForFile(selected, jobs);
+  const selectedBusy = !!selectedJob && (selectedJob.status === "queued" || selectedJob.status === "running");
+  const pending = files.filter((f) => {
+    const j = jobForFile(f, jobs);
+    return !j || j.status === "failed" || j.status === "cancelled";
+  });
+  const format = FORMATS.find((f) => f.value === settings?.format) ?? FORMATS[0];
+  const anyStage = hasAnyStage(stages);
+
+  const pickOutput = async () => {
+    const dir = await open({ directory: true, defaultPath: outputDir || undefined, title: "Choose output folder" });
+    if (typeof dir === "string") await setOutputDir(dir);
+  };
+
+  const hint = !engineInfo
+    ? "Set up the AI engine to start enhancing."
+    : !anyStage
+      ? "Turn on at least one processing stage."
+      : !selected
+        ? "Add a file to enhance it."
+        : selectedJob?.status === "done"
+          ? "Enhancing again replaces the comparison with a new version."
+          : null;
+
+  return (
+    <aside className="flex h-full w-[296px] shrink-0 flex-col border-l border-line bg-elev xl:w-[328px]" aria-label="Processing">
+      <div className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
+        <Section title="Preset" aside={preset === "custom" ? <Badge>Edited</Badge> : null}>
+          <div role="radiogroup" aria-label="Preset" className="grid grid-cols-2 gap-1.5">
+            {PRESET_ORDER.map((id) => {
+              const active = preset === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setPreset(id)}
+                  className={cx(
+                    "flex h-9 items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition-colors",
+                    active
+                      ? "border-accent/60 bg-accent-soft text-brand"
+                      : "border-line text-ink-2 hover:border-line-strong hover:bg-panel-2 hover:text-ink",
+                  )}
+                >
+                  {PRESET_ICONS[id]}
+                  {presetName(id)}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2.5 text-[12px] leading-relaxed text-ink-3">
+            {preset === "custom"
+              ? "Your own combination of stages. Pick a preset to start over from its defaults."
+              : PRESETS[preset].tagline}
+          </p>
+        </Section>
+
+        <Section title="Processing">
+          <div className="divide-y divide-line">
+            <Stage
+              title="Repair clipping"
+              kind="DSP"
+              hint="Rebuilds flattened peaks with AR interpolation. Skipped automatically when no clipping is found."
+              enabled={stages.declip.enabled}
+              onToggle={(v) => updateStage("declip", { enabled: v })}
+            />
+            <Stage
+              title="Noise reduction"
+              kind={stages.denoise.engine === "dfn" ? "AI" : "DSP"}
+              hint={
+                stages.denoise.engine === "dfn"
+                  ? "DeepFilterNet3 neural denoiser — best for speech and vocals."
+                  : "Music-safe spectral de-hiss with a gain floor; protects instruments."
+              }
+              enabled={stages.denoise.enabled}
+              onToggle={(v) => updateStage("denoise", { enabled: v })}
+            >
+              <Segmented
+                label="Noise reduction engine"
+                size="sm"
+                value={stages.denoise.engine}
+                onChange={(v) => updateStage("denoise", { engine: v })}
+                options={[
+                  { value: "spectral", label: "Music-safe", title: "Spectral de-hiss (DSP)" },
+                  { value: "dfn", label: "AI · DeepFilterNet3", title: "Neural speech/vocal denoiser" },
+                ]}
+              />
+              <Slider
+                label="Strength"
+                min={0.05}
+                max={1}
+                step={0.05}
+                value={stages.denoise.strength}
+                onChange={(v) => updateStage("denoise", { strength: v })}
+                format={(v) => (stages.denoise.engine === "dfn" && v >= 0.99 ? "Max" : `${Math.round(v * 100)}%`)}
+              />
+            </Stage>
+            <Stage
+              title="Vocal clarity"
+              kind="AI"
+              hint="Isolates the centre vocal with DeepFilterNet3 and lifts it — instruments are never removed."
+              enabled={stages.vocal.enabled}
+              onToggle={(v) => updateStage("vocal", { enabled: v })}
+            >
+              <Slider
+                label="Vocal lift"
+                min={0.5}
+                max={6}
+                step={0.5}
+                value={stages.vocal.amountDb}
+                onChange={(v) => updateStage("vocal", { amountDb: v })}
+                format={(v) => `+${v.toFixed(1)} dB`}
+              />
+            </Stage>
+            <Stage
+              title="Bandwidth extension"
+              kind="DSP"
+              hint="Detects codec/low-rate cut-offs and synthesises the missing top octave. Estimates, not recovered data."
+              enabled={stages.bandwidth.enabled}
+              onToggle={(v) => updateStage("bandwidth", { enabled: v })}
+            >
+              <Slider
+                label="Intensity"
+                min={0.1}
+                max={1}
+                step={0.05}
+                value={stages.bandwidth.strength}
+                onChange={(v) => updateStage("bandwidth", { strength: v })}
+                format={(v) => `${Math.round(v * 100)}%`}
+              />
+            </Stage>
+          </div>
+        </Section>
+      </div>
+
+      <footer className="space-y-2 border-t border-line bg-elev px-4 pb-4 pt-3.5 xl:px-5">
+        <SectionHeading
+          aside={
+            <button
+              type="button"
+              onClick={() => openSettings("general")}
+              className="rounded text-[12px] text-ink-3 transition-colors hover:text-ink"
+            >
+              More options
+            </button>
+          }
+        >
+          Output
+        </SectionHeading>
+        {settings && (
+          <div className="space-y-2.5">
+            <div className="flex gap-2">
+              <Select
+                label="Format"
+                className="min-w-0 flex-1"
+                value={settings.format}
+                onChange={(v) => updateSettings({ format: v })}
+                options={FORMATS.map((f) => ({
+                  value: f.value,
+                  label: f.ffmpeg && !hasFfmpeg ? `${f.label} (needs FFmpeg)` : f.label,
+                  disabled: f.ffmpeg && !hasFfmpeg,
+                }))}
+              />
+              {format.value === "alac" ? null : format.lossless ? (
+                <Select
+                  label="Bit depth"
+                  className="w-[112px]"
+                  value={settings.bitDepth}
+                  onChange={(v) => updateSettings({ bitDepth: v })}
+                  options={[
+                    { value: 16, label: "16-bit" },
+                    { value: 24, label: "24-bit" },
+                    ...(format.value === "flac" ? [] : [{ value: 32 as const, label: "32-bit float" }]),
+                  ]}
+                />
+              ) : (
+                <Select
+                  label="Bitrate"
+                  className="w-[112px]"
+                  value={settings.bitrateKbps}
+                  onChange={(v) => updateSettings({ bitrateKbps: v })}
+                  options={[128, 192, 256, 320].map((k) => ({ value: k, label: `${k} kbps` }))}
+                />
+              )}
+            </div>
+            <div className="flex h-9 items-center gap-1 rounded-lg border border-line bg-panel-2 pl-2.5 pr-1">
+              <Folder size={14} className="shrink-0 text-ink-3" aria-hidden />
+              <span className="selectable min-w-0 flex-1 truncate text-xs text-ink-2" title={outputDir}>
+                {outputDir || "Choose a folder"}
+              </span>
+              <Button size="sm" variant="ghost" className="h-7 px-2" onClick={pickOutput}>
+                Change
+              </Button>
+            </div>
+          </div>
+        )}
+        <Button
+          variant="primary"
+          size="lg"
+          className="mt-3.5! w-full"
+          disabled={!selected || selectedBusy || !anyStage || !engineInfo}
+          onClick={() => selected && enhance([selected.id])}
+          title={selected ? `Enhance ${selected.name}` : undefined}
+        >
+          <Wand2 size={17} />
+          {selectedBusy ? "Enhancing…" : selectedJob?.status === "done" ? "Enhance again" : "Enhance"}
+        </Button>
+        {pending.length > 1 && (
+          <Button className="w-full" disabled={!engineInfo || !anyStage} onClick={() => enhance(pending.map((f) => f.id))}>
+            <Sparkles size={15} />
+            Enhance all {pending.length} files
+          </Button>
+        )}
+        {hint && <p className="text-center text-[11.5px] leading-snug text-ink-3">{hint}</p>}
+      </footer>
+    </aside>
+  );
+}

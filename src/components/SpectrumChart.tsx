@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { formatHz } from "../lib/format";
 import type { Spectrum } from "../lib/types";
 
@@ -19,7 +19,7 @@ const FREQ_TICKS = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
  * Shows what processing changed: removed noise floor, restored top octave.
  * Hover shows a crosshair with both values; a table view is available.
  */
-export function SpectrumChart({ original, enhanced }: { original: Spectrum; enhanced?: Spectrum }) {
+export const SpectrumChart = memo(function SpectrumChart({ original, enhanced }: { original: Spectrum; enhanced?: Spectrum }) {
   const [hoverX, setHoverX] = useState<number | null>(null);
   const [table, setTable] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -177,4 +177,4 @@ export function SpectrumChart({ original, enhanced }: { original: Spectrum; enha
       )}
     </div>
   );
-}
+});

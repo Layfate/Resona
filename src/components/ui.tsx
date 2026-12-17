@@ -21,7 +21,7 @@ export function Button({
         "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-[background,color,box-shadow,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45",
         size === "sm" && "h-8 px-3 text-[13px]",
         size === "md" && "h-9 px-3.5 text-sm",
-        size === "lg" && "h-12 px-5 text-[15px]",
+        size === "lg" && "h-11 px-5 text-[15px]",
         variant === "primary" &&
           "bg-accent text-accent-ink shadow-[0_8px_24px_-10px_var(--accent)] hover:bg-accent-strong",
         variant === "secondary" && "border border-line bg-panel-2 text-ink hover:border-line-strong hover:bg-elev",
@@ -310,5 +310,26 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
       </div>
       <div className="shrink-0">{children}</div>
     </div>
+  );
+}
+
+/** Heading for a group of controls inside a rail or card. */
+export function SectionHeading({ children, aside, id }: { children: ReactNode; aside?: ReactNode; id?: string }) {
+  return (
+    <div className="mb-2.5 flex min-h-6 items-center justify-between gap-2">
+      <h2 id={id} className="text-[12px] font-semibold text-ink-2">
+        {children}
+      </h2>
+      {aside}
+    </div>
+  );
+}
+
+/** Small keyboard key, for shortcut hints. */
+export function Kbd({ children }: { children: ReactNode }) {
+  return (
+    <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded border border-line-strong px-1 font-sans text-[10px] font-medium text-ink-3">
+      {children}
+    </kbd>
   );
 }
