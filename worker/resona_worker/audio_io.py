@@ -16,7 +16,9 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -177,16 +179,29 @@ def probe(path: str, ffmpeg: str | None = None) -> AudioInfo:
     return AudioInfo(path, sr, ch, frames, dur or 0.0, Path(path).suffix.lstrip(".").upper(), None, "ffmpeg")
 
 
+def _read_soundfile(path: str, block: int = 1 << 20) -> tuple[np.ndarray, int]:
+    """Decode block by block straight into ``[C, N]``, so the file is held in memory only once."""
+    with sf.SoundFile(path) as fh:
+        audio = np.empty((fh.channels, max(fh.frames, 0)), dtype=np.float32)
+        pos = 0
+        while pos < audio.shape[1]:
+            data = fh.read(min(block, audio.shape[1] - pos), dtype="float32", always_2d=True)
+            if not len(data):
+                break
+            audio[:, pos:pos + len(data)] = data.T
+            pos += len(data)
+        return np.ascontiguousarray(audio[:, :pos]), int(fh.samplerate)
+
+
 def load_audio(path: str, ffmpeg: str | None = None) -> tuple[np.ndarray, int, AudioInfo]:
     """Decode a file to float32 ``[channels, frames]``."""
     info = probe(path, ffmpeg)
     if info.decoder == "libsndfile":
         try:
-            data, sr = sf.read(path, dtype="float32", always_2d=True)
-            audio = np.ascontiguousarray(data.T)
+            audio, sr = _read_soundfile(path)
             info.frames = audio.shape[1]
             info.duration = audio.shape[1] / sr
-            return audio, int(sr), info
+            return audio, sr, info
         except Exception as exc:
             ff = find_ffmpeg(ffmpeg)
             if not ff:
@@ -209,9 +224,12 @@ def load_audio(path: str, ffmpeg: str | None = None) -> tuple[np.ndarray, int, A
 # --------------------------------------------------------------------------- encode
 
 
-def tpdf_dither_to_int16(audio: np.ndarray, seed: int = 0x5E50) -> np.ndarray:
+DITHER_SEED = 0x5E50
+
+
+def tpdf_dither_to_int16(audio: np.ndarray, rng: np.random.Generator | None = None) -> np.ndarray:
     """Quantise float audio to int16 with TPDF dither (±1 LSB triangular)."""
-    rng = np.random.default_rng(seed)
+    rng = rng or np.random.default_rng(DITHER_SEED)
     scale = 32767.0
     noise = (rng.random(audio.shape, dtype=np.float32) - rng.random(audio.shape, dtype=np.float32))
     q = np.round(audio * scale + noise)
@@ -240,7 +258,6 @@ def save_audio(
     dest_p = Path(dest)
     dest_p.parent.mkdir(parents=True, exist_ok=True)
     tmp = _temp_path(dest_p)
-    audio = np.clip(np.nan_to_num(audio, nan=0.0, posinf=0.0, neginf=0.0), -1.0, 1.0).astype(np.float32)
     ff = find_ffmpeg(ffmpeg)
     encoder = "libsndfile"
     try:
@@ -261,40 +278,47 @@ def save_audio(
     return {"path": str(dest_p), "format": fmt, "encoder": encoder, "bytes": dest_p.stat().st_size}
 
 
-def _write_blocks(tmp: Path, data: np.ndarray, sr: int, block: int = 1 << 14, **kwargs) -> None:
+def _blocks(audio: np.ndarray, block: int) -> Iterator[np.ndarray]:
+    """Yield finite float32 ``[n, C]`` blocks clipped to ±1, so encoding never copies the whole file."""
+    for a in range(0, audio.shape[1], block):
+        part = np.nan_to_num(audio[:, a:a + block], nan=0.0, posinf=0.0, neginf=0.0)
+        yield np.ascontiguousarray(np.clip(part, -1.0, 1.0).T, dtype=np.float32)
+
+
+def _write_blocks(tmp: Path, audio: np.ndarray, sr: int, dither: bool = False, **kwargs) -> None:
     """Write in blocks: libsndfile's Vorbis/LAME paths can overflow the stack on huge writes."""
-    with sf.SoundFile(str(tmp), "w", samplerate=sr, channels=data.shape[1], **kwargs) as fh:
-        for a in range(0, data.shape[0], block):
-            fh.write(data[a:a + block])
+    rng = np.random.default_rng(DITHER_SEED)
+    with sf.SoundFile(str(tmp), "w", samplerate=sr, channels=audio.shape[0], **kwargs) as fh:
+        for data in _blocks(audio, 1 << 14):
+            fh.write(tpdf_dither_to_int16(data, rng) if dither else data)
 
 
 def _encode_soundfile(tmp: Path, audio: np.ndarray, sr: int, fmt: str, bit_depth: int, kbps: int) -> None:
-    data = audio.T
     if fmt in ("wav", "aiff", "flac"):
         container = {"wav": "WAV", "aiff": "AIFF", "flac": "FLAC"}[fmt]
         if bit_depth == 16:
-            sf.write(str(tmp), tpdf_dither_to_int16(data), sr, format=container, subtype="PCM_16")
+            _write_blocks(tmp, audio, sr, dither=True, format=container, subtype="PCM_16")
         elif bit_depth == 32 and fmt != "flac":
-            sf.write(str(tmp), data, sr, format=container, subtype="FLOAT")
+            _write_blocks(tmp, audio, sr, format=container, subtype="FLOAT")
         else:
-            sf.write(str(tmp), data, sr, format=container, subtype="PCM_24")
+            _write_blocks(tmp, audio, sr, format=container, subtype="PCM_24")
         return
     if fmt == "mp3":
         # libsndfile maps compression_level 0..1 onto LAME quality; 0 is best.
         level = float(np.clip((320 - kbps) / 256.0, 0.0, 1.0))
         if sr not in (32000, 44100, 48000, 16000, 22050, 24000, 8000, 11025, 12000):
             raise WorkerError("bad_samplerate", f"MP3 does not support {sr} Hz.")
-        _write_blocks(tmp, data, sr, format="MP3", subtype="MPEG_LAYER_III",
+        _write_blocks(tmp, audio, sr, format="MP3", subtype="MPEG_LAYER_III",
                       compression_level=level, bitrate_mode="CONSTANT")
         return
     if fmt == "ogg":
         level = float(np.clip((320 - kbps) / 256.0, 0.0, 1.0))
-        _write_blocks(tmp, data, sr, format="OGG", subtype="VORBIS", compression_level=level)
+        _write_blocks(tmp, audio, sr, format="OGG", subtype="VORBIS", compression_level=level)
         return
     if fmt == "opus":
         if sr != 48000:
             raise WorkerError("bad_samplerate", "Opus export requires 48 kHz output (or FFmpeg).")
-        _write_blocks(tmp, data, sr, format="OGG", subtype="OPUS")
+        _write_blocks(tmp, audio, sr, format="OGG", subtype="OPUS")
         return
     raise WorkerError("bad_format", f"Unsupported export format: {fmt}")
 
@@ -314,8 +338,22 @@ def _encode_ffmpeg(tmp: Path, audio: np.ndarray, sr: int, fmt: str, bit_depth: i
     elif fmt == "alac":
         cmd += ["-c:a", "alac", "-sample_fmt", "s16p" if bit_depth == 16 else "s32p"]
     cmd += ["-f", {"mp3": "mp3", "opus": "ogg", "m4a": "ipod", "alac": "ipod"}[fmt], str(tmp)]
-    payload = np.ascontiguousarray(audio.T).astype("<f4").tobytes()
-    proc = subprocess.run(cmd, input=payload, capture_output=True, creationflags=_NO_WINDOW)
-    if proc.returncode != 0:
-        err = proc.stderr.decode(errors="replace").strip().splitlines()
+    # stderr goes to a file: a full pipe would deadlock while we are still writing stdin.
+    with tempfile.TemporaryFile() as errors:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors,
+                                creationflags=_NO_WINDOW)
+        try:
+            for data in _blocks(audio, 1 << 18):
+                proc.stdin.write(data.astype("<f4", copy=False).data)
+            proc.stdin.close()
+        except OSError:  # FFmpeg exited early; its stderr explains why
+            pass
+        except BaseException:
+            proc.kill()
+            raise
+        finally:
+            code = proc.wait()
+        errors.seek(0)
+        err = errors.read().decode(errors="replace").strip().splitlines()
+    if code != 0:
         raise WorkerError("encode_failed", f"FFmpeg failed to encode: {err[-1] if err else 'unknown error'}")

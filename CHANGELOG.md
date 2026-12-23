@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Resona no longer closes when you open a long or very large file ([#1](https://github.com/Layfate/Resona/issues/1)). The player now streams such files instead of loading all of the audio into memory.
+
+### Performance
+- Analysing and enhancing long recordings needs far less memory. For a 1 h 43 min stereo WAV, analysis now peaks at 3.7 GB and enhancing at about 5 GB; both needed about 12 GB before. Results are unchanged.
+
+### Changed
+- Updated Tauri to 2.13 and all other npm and Rust dependencies, including security fixes in the build tools.
+
 ## [0.2.0] — 2026-12-17
 
 A reorganised, faster interface. Processing, the worker and the AI engine are unchanged, so an installed engine and models keep working.
@@ -47,4 +58,6 @@ First public MVP.
 - No neural super-resolution model yet (bandwidth extension is DSP).
 - Clipping that was later lossy-encoded is not reliably detected.
 
+[Unreleased]: https://github.com/Layfate/Resona/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Layfate/Resona/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Layfate/Resona/releases/tag/v0.1.0

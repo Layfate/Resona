@@ -138,7 +138,7 @@ export function installMocks() {
           await new Promise((r) => setTimeout(r, 150));
           return analysis;
         case "playback_path":
-          return a.path;
+          return { path: a.path, bytes: 0 };
         case "enqueue_jobs": {
           const final = scenario === "processing" ? job("running", 0.46, "process") : job("done", 1, "done");
           setTimeout(() => void emit("jobs://update", final), 300);

@@ -33,6 +33,11 @@ export interface JobRequest {
   spec: Record<string, unknown>;
 }
 
+export interface PlaybackFile {
+  path: string;
+  bytes: number;
+}
+
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
   engineInfo: (refresh = false) => invoke<EngineInfo>("engine_info", { refresh }),
@@ -44,7 +49,7 @@ export const api = {
   modelAction: (action: "list" | "install" | "verify" | "remove", id?: string) =>
     invoke<{ models?: ModelInfo[]; model?: ModelInfo }>("model_action", { action, id }),
   analyze: (path: string) => invoke<Analysis>("analyze_file", { path }),
-  playbackPath: (path: string, force = false) => invoke<string>("playback_path", { path, force }),
+  playbackPath: (path: string, force = false) => invoke<PlaybackFile>("playback_path", { path, force }),
   allowFiles: (paths: string[]) => invoke<void>("allow_files", { paths }),
   expandAudioPaths: (paths: string[]) => invoke<string[]>("expand_audio_paths", { paths }),
   defaultOutputDir: () => invoke<string>("default_output_dir"),

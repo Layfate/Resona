@@ -246,7 +246,7 @@ def run(job: Job) -> dict:
         gain_db = job.target_lufs - pre_lufs
     gain_db = float(np.clip(gain_db, -24.0, 24.0))
     if gain_db != 0.0:
-        audio = audio * np.float32(loudness.db_to_gain(gain_db))
+        audio *= np.float32(loudness.db_to_gain(gain_db))
     audio, reduction = limiter.limit(audio, sr, ceiling_db=job.true_peak_db)
     if reduction > 3.0:
         warnings.append(f"The limiter reduced peaks by up to {reduction:.1f} dB to prevent clipping.")

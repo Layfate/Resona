@@ -180,7 +180,14 @@ pub async fn analyze_file(
     worker::run_simple(&env, &["analyze", &path]).await
 }
 
-/// Return a path the web view can decode for playback. Formats the web view
+#[derive(Serialize)]
+pub struct PlaybackFile {
+    path: String,
+    /// Lets the player stream large files instead of loading them into memory.
+    bytes: u64,
+}
+
+/// Return a file the web view can decode for playback. Formats the web view
 /// cannot decode (or `force`) are converted to a 16-bit WAV preview.
 #[tauri::command]
 pub async fn playback_path(
@@ -188,7 +195,7 @@ pub async fn playback_path(
     state: State<'_, AppState>,
     path: String,
     force: Option<bool>,
-) -> AppResult<String> {
+) -> AppResult<PlaybackFile> {
     let p = PathBuf::from(&path);
     if !p.is_file() {
         return Err(AppError::Worker {
@@ -196,6 +203,7 @@ pub async fn playback_path(
             message: format!("File not found: {path}"),
         });
     }
+    let meta = std::fs::metadata(&p)?;
     let ext = p
         .extension()
         .and_then(|e| e.to_str())
@@ -203,9 +211,11 @@ pub async fn playback_path(
         .to_lowercase();
     if PLAYABLE.contains(&ext.as_str()) && !force.unwrap_or(false) {
         allow(&app, &p);
-        return Ok(path);
+        return Ok(PlaybackFile {
+            path,
+            bytes: meta.len(),
+        });
     }
-    let meta = std::fs::metadata(&p)?;
     let modified = meta
         .modified()
         .ok()
@@ -227,7 +237,10 @@ pub async fn playback_path(
         worker::run_simple(&env, &["preview", &path, &preview.to_string_lossy()]).await?;
     }
     allow(&app, &preview);
-    Ok(preview.to_string_lossy().into_owned())
+    Ok(PlaybackFile {
+        path: preview.to_string_lossy().into_owned(),
+        bytes: std::fs::metadata(&preview)?.len(),
+    })
 }
 
 #[tauri::command]

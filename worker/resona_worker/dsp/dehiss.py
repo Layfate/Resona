@@ -24,26 +24,37 @@ N_FFT = 2048
 HOP = 512
 
 
+def _frame_count(stft: Stft, n: int) -> int:
+    left, right = stft.pad_amount(n)
+    return (n + left + right - stft.n_fft) // stft.hop + 1
+
+
 def estimate_noise_profile(audio: np.ndarray, sr: int, quiet_fraction: float = 0.1) -> np.ndarray:
     """Per-bin noise power estimated from the quietest frames (channel-averaged)."""
     stft = Stft(N_FFT, HOP)
     n = audio.shape[1]
     step = sr * 30
-    powers = []
-    for a in range(0, n, step):
+    starts = range(0, n, step)
+    # One row per frame of the whole file: about as large as the audio, so never copy it.
+    p = np.empty((sum(_frame_count(stft, min(step, n - a)) for a in starts), stft.bins), dtype=np.float32)
+    row = 0
+    for a in starts:
         spec = stft.forward(audio[:, a:a + step])
-        powers.append(np.mean(np.abs(spec) ** 2, axis=0))  # [T, F]
-    p = np.concatenate(powers, axis=0) if powers else np.zeros((1, N_FFT // 2 + 1))
+        power = np.mean(np.abs(spec) ** 2, axis=0)  # [T, F]
+        p[row:row + len(power)] = power
+        row += len(power)
+    if row == 0:
+        return np.zeros(stft.bins, dtype=np.float32)
     energy = p.sum(axis=1)
-    active = energy > energy.max() * 1e-9 if energy.size else energy
-    p_act = p[active] if np.any(active) else p
-    e_act = p_act.sum(axis=1)
-    k = max(1, int(len(e_act) * quiet_fraction))
-    quiet = np.argsort(e_act)[:k]
-    profile = np.median(p_act[quiet], axis=0)
+    active = np.flatnonzero(energy > energy.max() * 1e-9)
+    if active.size == 0:
+        active = np.arange(row)
+    k = max(1, int(active.size * quiet_fraction))
+    quiet = active[np.argsort(energy[active])[:k]]
+    profile = np.median(p[quiet], axis=0)
     # Never exceed a low percentile of the overall spectrum – protects dense music
     # without silent passages from being treated as noise.
-    cap = np.percentile(p_act, 20, axis=0)
+    cap = np.concatenate([np.percentile(p[active, f:f + 64], 20, axis=0) for f in range(0, stft.bins, 64)])
     return np.minimum(profile, cap).astype(np.float32)
 
 

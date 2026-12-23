@@ -68,6 +68,7 @@ decode ─► declip (native rate) ─► resample ─► global analysis ─►
 * **Global analysis before chunking.** The noise profile, the cut-off and the reference loudness are measured once, so every chunk uses identical parameters.
 * **Chunking** (`dsp/chunking.py`): cores of *N* seconds (default 20) are processed with 2 s of context on each side. Only the core plus a 0.5 s linear crossfade is kept. Adjacent ramps are amplitude-complementary, so identical outputs reconstruct exactly. The context lets recurrent models and running normalisations warm up. A test checks that a non-causal filter processed in chunks matches whole-file processing to > 60 dB.
 * **Mastering**: integrated loudness (BS.1770-4) is matched to the input (or normalised to a target). A non-causal look-ahead **true-peak limiter** follows: gain is held by a min-filter over ±w and smoothed by a box filter of width w. Any average over the hold window is ≤ the required gain, so the ceiling is guaranteed without hard clipping. The limiter is channel-linked to keep the stereo image.
+* **Bounded memory**: decoding, analysis, limiting and encoding work block by block, so a job holds the audio itself plus at most a few same-length arrays. `tests/test_long_files.py` guards this.
 * **Exact duration**: output length is forced to `round(N_in · sr_out / sr_in)` samples. Tests check click positions survive processing to within ±1 sample on each channel.
 * **Atomic output**: the encoder writes `.<name>.resona-XXXX.tmp.<ext>` and renames it on success. The Rust side deletes leftovers on cancel or failure.
 
@@ -86,7 +87,7 @@ It matches the official PyTorch implementation to a 77.7 dB match-SNR on the pro
 
 ## A/B playback
 
-`src/lib/player.ts` decodes both versions into `AudioBuffer`s and starts two `AudioBufferSourceNode`s at the same scheduled instant. Switching A/B ramps two gain nodes (8 ms time constant), so it is instant and sample-aligned. Loudness matching attenuates the louder side and never boosts above unity. Files longer than 25 minutes fall back to two `<audio>` elements to bound memory.
+`src/lib/player.ts` decodes both versions into `AudioBuffer`s and starts two `AudioBufferSourceNode`s at the same scheduled instant. Switching A/B ramps two gain nodes (8 ms time constant), so it is instant and sample-aligned. Loudness matching attenuates the louder side and never boosts above unity. Before decoding anything, the player opens the file as a stream to read its real length. Files longer than 25 minutes or larger than 256 MB then play through two `<audio>` elements, because fetching a file through the asset protocol reads all of it into the app's own process and can exhaust its memory.
 
 Waveforms are drawn by WaveSurfer.js from **peaks computed by the worker** (2,400 points). Long files never need decoding just to draw them, and the canvas renders instantly.
 

@@ -49,7 +49,7 @@ def _runs(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Start/end (exclusive) indices of True runs."""
     if not mask.any():
         return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64)
-    d = np.diff(np.concatenate(([0], mask.view(np.int8), [0])))
+    d = np.diff(mask.view(np.int8), prepend=np.int8(0), append=np.int8(0))  # stays int8: 1 byte per sample
     return np.flatnonzero(d == 1), np.flatnonzero(d == -1)
 
 

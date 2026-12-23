@@ -25,9 +25,8 @@ def peaks(audio: np.ndarray, points: int = 2400) -> list[float]:
         return []
     points = int(min(points, n))
     edges = np.linspace(0, n, points + 1).astype(np.int64)
-    env = np.max(np.abs(audio), axis=0)
-    out = np.maximum.reduceat(env, edges[:-1])
-    return np.round(out.astype(np.float64), 4).tolist()
+    out = [float(np.max(np.abs(audio[:, a:b]))) for a, b in zip(edges[:-1], edges[1:], strict=True)]
+    return np.round(out, 4).tolist()
 
 
 def noise_floor_db(audio: np.ndarray, sr: int) -> float | None:
@@ -37,12 +36,15 @@ def noise_floor_db(audio: np.ndarray, sr: int) -> float | None:
     20 dB below its typical level); dense music without pauses returns ``None``
     instead of mistaking the music itself for noise.
     """
-    mono = audio.mean(axis=0)
     w = max(1, int(0.05 * sr))
-    n = len(mono) // w
+    n = audio.shape[1] // w
     if n < 20:
         return None
-    rms = np.sqrt(np.mean(mono[: n * w].reshape(n, w) ** 2, axis=1))
+    rms = np.empty(n, dtype=np.float32)
+    for a in range(0, n, 256):  # 256 windows at a time keeps temporaries small on long files
+        b = min(n, a + 256)
+        mono = audio[:, a * w:b * w].mean(axis=0)
+        rms[a:b] = np.sqrt(np.mean(mono.reshape(b - a, w) ** 2, axis=1))
     rms = rms[rms > 1e-6]  # ignore digital silence
     if rms.size < 20:
         return None

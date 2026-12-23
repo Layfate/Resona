@@ -230,6 +230,18 @@ function EnhancedLane({ file, job, loadingB }: { file: FileItem; job?: Job; load
   );
 }
 
+/** Load a file for playback; if the web view cannot decode it, use a WAV preview from the worker. */
+async function loadSide(player: ABPlayer, side: Side, path: string, duration?: number) {
+  const load = async (force: boolean) => {
+    const src = await api.playbackPath(path, force);
+    await player.load(side, { url: fileUrl(src.path), bytes: src.bytes, duration });
+  };
+  try {
+    await load(false);
+  } catch {
+    await load(true);
+  }
+}
 
 export function ComparePanel({ file }: { file: FileItem }) {
   const jobs = useStore((s) => s.jobs);
@@ -285,13 +297,7 @@ export function ComparePanel({ file }: { file: FileItem }) {
     let cancelled = false;
     (async () => {
       try {
-        let path = await api.playbackPath(file.path);
-        try {
-          await p.load("a", fileUrl(path), duration);
-        } catch {
-          path = await api.playbackPath(file.path, true); // decode via worker to WAV
-          await p.load("a", fileUrl(path), duration);
-        }
+        await loadSide(p, "a", file.path, analysis?.info.duration);
         if (!cancelled) setAState("ready");
       } catch (e) {
         if (!cancelled) {
@@ -317,13 +323,7 @@ export function ComparePanel({ file }: { file: FileItem }) {
     let cancelled = false;
     (async () => {
       try {
-        let path = await api.playbackPath(outputPath);
-        try {
-          await p.load("b", fileUrl(path), duration);
-        } catch {
-          path = await api.playbackPath(outputPath, true);
-          await p.load("b", fileUrl(path), duration);
-        }
+        await loadSide(p, "b", outputPath, result?.durationOut);
         if (!cancelled) {
           setBLoaded({ path: outputPath, ok: true });
           p.setActive("b");

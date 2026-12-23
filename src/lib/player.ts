@@ -5,15 +5,55 @@
  * crossfades two gain nodes (≈10 ms), so the comparison is instant and
  * sample-aligned. Loudness matching is applied as a static gain per side.
  *
- * Short files are decoded into AudioBuffers (sample-accurate). Very long files
+ * Short files are decoded into AudioBuffers (sample-accurate). Long or large files
  * fall back to two <audio> elements to avoid holding gigabytes of PCM in memory.
  */
 
 export type Side = "a" | "b";
 type Mode = "buffer" | "media";
 
+export interface AudioSource {
+  url: string;
+  /** Size on disk. */
+  bytes: number;
+  /** Length in seconds if already known; used only when the web view cannot tell. */
+  duration?: number;
+}
+
 const LONG_FILE_SECONDS = 25 * 60;
+/** Fetching reads the whole file into the app's process, whatever its duration. */
+const LARGE_FILE_BYTES = 256 * 1024 * 1024;
 const FADE = 0.008; // seconds (time constant of the A/B crossfade)
+
+/** Decoding a long or large file into memory can take gigabytes and close the app. */
+export function mustStream(seconds: number | undefined, bytes: number): boolean {
+  return bytes > LARGE_FILE_BYTES || (seconds ?? 0) > LONG_FILE_SECONDS;
+}
+
+/** Open a file as a stream and wait for its metadata; `null` if the web view cannot stream it. */
+function openMedia({ url, bytes }: AudioSource): Promise<HTMLAudioElement | null> {
+  return new Promise((resolve) => {
+    const el = new Audio();
+    const done = (ok: boolean) => {
+      clearTimeout(timer);
+      if (!ok) closeMedia(el);
+      resolve(ok ? el : null);
+    };
+    // Small files can still be decoded without the probe, so don't hold them up for long.
+    const timer = setTimeout(() => done(false), bytes > LARGE_FILE_BYTES ? 15_000 : 3_000);
+    el.addEventListener("loadedmetadata", () => done(true), { once: true });
+    el.addEventListener("error", () => done(false), { once: true });
+    el.preload = "metadata";
+    el.src = url;
+  });
+}
+
+function closeMedia(el: HTMLAudioElement | null): void {
+  if (!el) return;
+  el.pause();
+  el.removeAttribute("src");
+  el.load();
+}
 
 export class ABPlayer {
   private ctx: AudioContext | null = null;
@@ -26,6 +66,7 @@ export class ABPlayer {
   private startOffset = 0;
   private loadToken: Record<Side, number> = { a: 0, b: 0 };
   private durations: Partial<Record<Side, number>> = {};
+  private sources: Partial<Record<Side, AudioSource>> = {};
 
   playing = false;
   active: Side = "a";
@@ -63,53 +104,84 @@ export class ABPlayer {
     return this.startOffset + (this.ctx.currentTime - this.startCtxTime);
   }
 
-  /** Load one side. `durationHint` (seconds) selects buffer vs media mode. */
-  async load(side: Side, url: string, durationHint = 0): Promise<void> {
+  /**
+   * Load one side. Files too large to hold in memory are streamed instead.
+   * Once either side has to stream, both do, so they can be switched in sync.
+   */
+  async load(side: Side, source: AudioSource): Promise<void> {
     const token = ++this.loadToken[side];
+    const stale = () => token !== this.loadToken[side];
     const wasPlaying = this.playing;
     const pos = this.currentTime;
     if (wasPlaying) this.pause();
-    this.unload(side);
-    if (side === "a") {
-      this.mode = durationHint > LONG_FILE_SECONDS ? "media" : "buffer";
-    }
-    if (this.mode === "media") {
-      const el = new Audio();
-      el.preload = "auto";
-      el.src = url;
-      await new Promise<void>((resolve, reject) => {
-        el.addEventListener("loadedmetadata", () => resolve(), { once: true });
-        el.addEventListener("error", () => reject(new Error("This file cannot be played back.")), { once: true });
-      });
-      if (token !== this.loadToken[side]) return;
-      el.addEventListener("ended", () => this.handleEnded());
-      this.media[side] = el;
-      this.durations[side] = el.duration;
-    } else {
-      const ctx = this.context();
-      const resp = await fetch(url);
+    this.release(side);
+
+    // Reads only the header, so the real length is known before anything is decoded.
+    const el = await openMedia(source);
+    if (stale()) return closeMedia(el);
+    const seconds = el && Number.isFinite(el.duration) ? el.duration : source.duration;
+    if (mustStream(seconds, source.bytes)) await this.switchToMedia();
+    if (stale()) return closeMedia(el);
+
+    if (this.mode === "buffer") {
+      const resp = await fetch(source.url);
       if (!resp.ok) throw new Error(`Could not read audio (${resp.status})`);
       const data = await resp.arrayBuffer();
-      const buffer = await ctx.decodeAudioData(data);
-      if (token !== this.loadToken[side]) return;
-      this.buffers[side] = buffer;
-      this.durations[side] = buffer.duration;
+      if (stale()) return closeMedia(el);
+      const buffer = await this.context().decodeAudioData(data);
+      if (stale()) return closeMedia(el);
+      // The other side may have switched to streaming while this one was decoding.
+      if (this.mode === "buffer") {
+        closeMedia(el);
+        this.buffers[side] = buffer;
+        this.durations[side] = buffer.duration;
+      }
     }
+    if (this.mode === "media") {
+      if (!el) throw new Error("This file is too large to play back here.");
+      this.attachMedia(side, el);
+    }
+    this.sources[side] = source;
     if (!this.has(this.active)) this.active = "a";
     this.applyGains(true);
     this.seek(Math.min(pos, this.duration));
-    if (wasPlaying) this.play();
+    if (wasPlaying) void this.play();
+  }
+
+  /** Move to streaming; a side that is already decoded is reopened as a stream. */
+  private async switchToMedia(): Promise<void> {
+    if (this.mode === "media") return;
+    if (this.playing) this.pause();
+    this.mode = "media";
+    const decoded = (["a", "b"] as Side[]).filter((s) => this.buffers[s]);
+    this.buffers = {};
+    await Promise.all(
+      decoded.map(async (s) => {
+        const token = this.loadToken[s];
+        const el = await openMedia(this.sources[s]!);
+        if (!el || token !== this.loadToken[s]) return closeMedia(el);
+        this.attachMedia(s, el);
+      }),
+    );
+  }
+
+  private attachMedia(side: Side, el: HTMLAudioElement): void {
+    el.preload = "auto";
+    el.addEventListener("ended", () => this.handleEnded());
+    this.media[side] = el;
+    this.durations[side] = el.duration;
   }
 
   unload(side: Side): void {
+    this.loadToken[side]++; // abandon a load that is still in flight
+    this.release(side);
+  }
+
+  private release(side: Side): void {
     this.stopNode(side);
-    const el = this.media[side];
-    if (el) {
-      el.pause();
-      el.removeAttribute("src");
-      el.load();
-    }
+    closeMedia(this.media[side] ?? null);
     delete this.media[side];
+    delete this.sources[side];
     delete this.buffers[side];
     delete this.durations[side];
     if (side === this.active && side === "b") this.active = "a";
