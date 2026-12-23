@@ -68,5 +68,5 @@ DeepFilterNet3 is a small recurrent network (about 12,000 sequential GRU steps f
 - **DeepFilterNet3 is trained on speech.** On full mixes it treats instruments as noise, so the *Music* preset uses the music-safe DSP denoiser by default.
 - **Vocal clarity** assumes a centred lead vocal and is experimental.
 - The **noise floor** is only reported when a recording has genuinely quiet passages.
-- **Very long files** (over about 25 minutes) are compared with streaming playback instead of sample-accurate buffers, to save memory.
+- **Very long files** (over about 25 minutes, or larger than 256 MB) are compared with streaming playback instead of sample-accurate buffers, to save memory.
 - **macOS and Linux** builds are not yet hand-verified. GPU support on AMD/ROCm and Apple Core ML is untested.

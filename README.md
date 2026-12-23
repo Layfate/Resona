@@ -20,16 +20,32 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/macos-compare-dark.png" alt="Resona on macOS comparing an original and an enhanced recording" width="880" />
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/hero-light.png" />
+    <img src="docs/screenshots/hero-dark.png" alt="Resona comparing a clipped, band-limited recording with its enhanced version" width="100%" />
+  </picture>
 </p>
 
 Drop in a song, a voice memo or an old recording. Resona finds the problems (clipping, codec band-limiting, noise), repairs what it can, and lets you compare the result against a loudness-matched original before you export. It estimates lost detail rather than recovering it, and says so.
+
+## See what changed
+
+Resona shows its work. In the screenshot above, the flattened peaks of the original stand up again in the enhanced version. Below, the same recording stops dead at 13 kHz until bandwidth extension fills in the missing top end.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/spectrum-light.png" />
+    <img src="docs/screenshots/spectrum-dark.png" alt="Average spectrum: the original drops off at 13 kHz, the enhanced version continues to 20 kHz" width="720" />
+  </picture>
+</p>
+
+<sub>The recordings in these screenshots are synthesised and damaged on purpose; the waveforms and measurements are Resona's real output.</sub>
 
 ## Features
 
 - **AI noise reduction** with [DeepFilterNet3](https://github.com/Rikorose/DeepFilterNet), plus a music-safe spectral de-hisser for full mixes.
 - **Declipping** that rebuilds flattened peaks.
-- **Bandwidth extension** that restores the top octave lost to MP3 or low sample rates (DSP, not a neural model).
+- **Bandwidth extension** that fills in the top octave lost to MP3 or low sample rates (DSP, not a neural model).
 - **Vocal clarity** that lifts the centre vocal *(experimental)*.
 - **Fair A/B comparison**: synchronised waveforms, instant switching and loudness matching, so you hear the processing, not a volume change.
 - **Safe output**: loudness matched to the original, a −1 dBTP true-peak limit, and originals never overwritten.
@@ -42,8 +58,8 @@ The full status of each feature, benchmarks and known limitations are in [docs/F
 
 | Platform | Download |
 |---|---|
-| Windows 10/11 (x64) | `Resona_0.2.0_x64-setup.exe` or `.msi` |
-| macOS 11+ (Apple Silicon / Intel) | `Resona_0.2.0_aarch64.dmg` / `Resona_0.2.0_x64.dmg` |
+| Windows 10/11 (x64) | `x64-setup.exe` (recommended) or `.msi` |
+| macOS 11+ | `aarch64.dmg` for Apple Silicon, `x64.dmg` for Intel |
 | Linux (x64) | `.AppImage`, `.deb` or `.rpm` |
 
 Get them from [Releases](https://github.com/Layfate/Resona/releases/latest). The installers are not code-signed yet: on Windows choose *More info → Run anyway*; on macOS right-click the app and choose *Open*.
@@ -59,8 +75,12 @@ On first launch Resona offers to install its processing engine: a private Python
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/macos-compare-light.png" alt="A/B comparison in the Solarized Light theme on macOS" /></td>
-    <td width="50%"><img src="docs/screenshots/macos-themes.png" alt="Theme gallery in Settings on macOS" /></td>
+    <td width="50%"><img src="docs/screenshots/batch.png" alt="A batch of five files: two enhanced, one in progress, one queued" /></td>
+    <td width="50%"><img src="docs/screenshots/themes.png" alt="Settings with the nine colour themes" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Work through a whole folder and keep listening meanwhile</sub></td>
+    <td align="center"><sub>Nine themes, all checked for readable contrast</sub></td>
   </tr>
 </table>
 

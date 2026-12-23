@@ -35,7 +35,16 @@ RESONA_DEMO_DIR=/path/to/folder/with/degraded.mp3+degraded_resona.flac VITE_RESO
 # open http://localhost:1420/?scenario=done&theme=clay-dark
 ```
 
-`src/dev/mock.ts` replaces the backend with Tauri's official IPC mocks and fixtures recorded from the real worker (`src/dev/fixtures/`). Scenarios: `empty`, `loaded`, `processing`, `done`, `settings`, `models`. This code is excluded from production builds.
+`src/dev/mock.ts` replaces the backend with Tauri's official IPC mocks and fixtures recorded from the real worker (`src/dev/fixtures/`). Scenarios: `empty`, `loaded`, `processing`, `done`, `settings`, `models`, `library`. This code is excluded from production builds.
+
+### README screenshots
+
+```bash
+worker/.venv/bin/python scripts/demo_library.py /tmp/demo .models   # synthesise and process the demo files
+node scripts/screenshots.mjs /tmp/demo                              # capture docs/screenshots/*.png at 2x (needs Chrome)
+```
+
+The first script runs the real worker, so the screenshots show real results. Run both again after changing the UI.
 
 ### Worker CLI
 
