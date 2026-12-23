@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 - Resona no longer closes when you open a long or very large file ([#1](https://github.com/Layfate/Resona/issues/1)). The player now streams such files instead of loading all of the audio into memory.
+- The played part of a waveform is now drawn in full colour. It used to look the same as the rest.
+- The unit label of the spectrum chart no longer overlaps the top value.
 
 ### Performance
 - Analysing and enhancing long recordings needs far less memory. For a 1 h 43 min stereo WAV, analysis now peaks at 3.7 GB and enhancing at about 5 GB; both needed about 12 GB before. Results are unchanged.

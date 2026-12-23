@@ -20,7 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { api, errorMessage, fileUrl } from "../lib/api";
 import { abGains, formatBytes, formatDb, formatHz, formatTime, STAGE_LABELS } from "../lib/format";
 import { ABPlayer, type Side } from "../lib/player";
-import { alpha, useThemeColors } from "../lib/useThemeColors";
+import { mix, useThemeColors } from "../lib/useThemeColors";
 import type { Analysis, Job, JobResult } from "../lib/types";
 import { jobForFile, useStore, type FileItem } from "../store";
 import { SpectrumChart } from "./SpectrumChart";
@@ -252,7 +252,7 @@ export function ComparePanel({ file }: { file: FileItem }) {
   const result = job?.status === "done" ? job.result : null;
   const analysis = file.analysis;
 
-  const colors = useThemeColors({ original: "--series-original", enhanced: "--series-enhanced", idle: "--wave-idle" });
+  const colors = useThemeColors({ original: "--series-original", enhanced: "--series-enhanced", idle: "--wave-idle", panel: "--panel" });
   // Created lazily and only touched from effects / event handlers (never during render).
   const playerRef = useRef<ABPlayer | null>(null);
   const getPlayer = useCallback(() => (playerRef.current ??= new ABPlayer()), []);
@@ -523,7 +523,8 @@ export function ComparePanel({ file }: { file: FileItem }) {
                     ref={lane.ref}
                     peaks={lane.peaks}
                     duration={duration}
-                    color={alpha(lane.color, 0.42)}
+                    // Opaque on purpose: WaveSurfer tints the played part through this color's alpha.
+                    color={mix(lane.color, colors.panel, 0.42)}
                     progressColor={lane.color}
                     onSeek={seek}
                   />

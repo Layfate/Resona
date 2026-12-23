@@ -6,13 +6,17 @@
  *   RESONA_DEMO_DIR=<folder with degraded.mp3 and degraded_resona.flac>
  *   VITE_RESONA_MOCK=1 npm run dev   ->   http://localhost:1420/?scenario=done
  *
- * Scenarios: empty | loaded | processing | done | settings | models
+ * Scenarios: empty | loaded | processing | done | settings | models | library
  * Optional: &theme=<theme id>
+ *
+ * `library` shows a batch of files with their real worker results, built by
+ * scripts/demo_library.py into RESONA_DEMO_DIR (used for the README screenshots).
  */
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import analysis from "./fixtures/analysis.json";
 import result from "./fixtures/result.json";
+import type { PresetId } from "../lib/types";
 
 const params = new URLSearchParams(location.search);
 const scenario = params.get("scenario") ?? "empty";
@@ -77,11 +81,27 @@ const engineInfo = {
     onnxDevices: ["cpu"],
     torch: null,
   },
-  ffmpeg: { path: null, version: null },
+  ffmpeg: { path: null, version: null } as { path: string | null; version: string | null },
   formats: {},
   models: [model],
   modelsDir: "C:\\Users\\you\\AppData\\Roaming\\io.github.resona\\models",
 };
+
+interface LibraryEntry {
+  file: string;
+  preset: string;
+  state: "done" | "running" | "queued" | "idle";
+  analysis: unknown;
+  result: { output: string } | null;
+}
+let library: LibraryEntry[] = [];
+const entryFor = (path: unknown) => library.find((e) => `/__demo/${e.file}` === path);
+
+function libraryJob(entry: LibraryEntry, status: string) {
+  const input = `/__demo/${entry.file}`;
+  const base = job(status, status === "running" ? 0.62 : status === "done" ? 1 : 0, status === "running" ? "process" : status);
+  return { ...base, id: `job-${entry.file}`, input, output: entry.result?.output ?? input, result: status === "done" ? entry.result : null };
+}
 
 function job(status: string, progress: number, stage: string) {
   return {
@@ -136,10 +156,15 @@ export function installMocks() {
           return a.paths;
         case "analyze_file":
           await new Promise((r) => setTimeout(r, 150));
-          return analysis;
+          return entryFor(a.path)?.analysis ?? analysis;
         case "playback_path":
           return { path: a.path, bytes: 0 };
         case "enqueue_jobs": {
+          if (library.length) {
+            const entries = (a.requests as { input: string }[]).map((r) => entryFor(r.input)!);
+            for (const e of entries) setTimeout(() => void emit("jobs://update", libraryJob(e, e.state)), 300);
+            return entries.map((e) => libraryJob(e, "queued"));
+          }
           const final = scenario === "processing" ? job("running", 0.46, "process") : job("done", 1, "done");
           setTimeout(() => void emit("jobs://update", final), 300);
           return [job("queued", 0, "queued")];
@@ -158,8 +183,9 @@ interface ScenarioStore {
   getState: () => {
     addFiles: (p: string[]) => Promise<void>;
     enhance: (ids: string[]) => Promise<void>;
+    setPreset: (id: PresetId) => void;
     openSettings: (t?: string) => void;
-    files: { id: string }[];
+    files: { id: string; path: string }[];
   };
 }
 
@@ -168,6 +194,14 @@ export async function runScenario(store: ScenarioStore) {
   const s = store.getState;
   if (scenario === "settings") s().openSettings("general");
   if (scenario === "models") s().openSettings("models");
+  if (scenario === "library") {
+    library = (await (await fetch("/__demo/library.json")).json()) as LibraryEntry[];
+    engineInfo.ffmpeg = { path: "ffmpeg", version: "ffmpeg" };
+    await s().addFiles(library.map((e) => `/__demo/${e.file}`));
+    await new Promise((r) => setTimeout(r, 800));
+    await s().enhance(s().files.filter((f) => entryFor(f.path)?.state !== "idle").map((f) => f.id));
+    s().setPreset(library[0].preset as PresetId);
+  }
   if (["loaded", "processing", "done"].includes(scenario)) {
     await s().addFiles([DEMO]);
     if (scenario !== "loaded") {

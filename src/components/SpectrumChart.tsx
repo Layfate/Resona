@@ -124,11 +124,11 @@ export const SpectrumChart = memo(function SpectrumChart({ original, enhanced }:
           onMouseMove={onMove}
           onMouseLeave={() => setHoverX(null)}
         >
-          {dbTicks.map((v) => (
+          {dbTicks.map((v, i) => (
             <g key={v}>
               <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeWidth={1} />
               <text x={PAD.l - 6} y={y(v) + 3} textAnchor="end" className="fill-[var(--ink-3)] text-[9px]">
-                {v}
+                {i === 0 ? `${v} dB` : v}
               </text>
             </g>
           ))}
@@ -137,9 +137,6 @@ export const SpectrumChart = memo(function SpectrumChart({ original, enhanced }:
               {f >= 1000 ? `${f / 1000}k` : f}
             </text>
           ))}
-          <text x={PAD.l - 6} y={PAD.t - 2} textAnchor="end" className="fill-[var(--ink-3)] text-[8px]">
-            dB
-          </text>
           {series.map((s) => (
             <path key={s.key} d={path(s.data)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           ))}

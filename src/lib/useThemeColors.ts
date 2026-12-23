@@ -19,10 +19,11 @@ export function useThemeColors<T extends Record<string, string>>(vars: T): Recor
   return colors;
 }
 
-/** Mix a hex color with transparency (canvas-friendly rgba). */
-export function alpha(hex: string, a: number): string {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return hex;
-  const n = parseInt(m[1], 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+/** Blend two hex colors into an opaque one: `amount` of `hex` over `base`. */
+export function mix(hex: string, base: string, amount: number): string {
+  const parse = (c: string) => /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c.trim())?.slice(1).map((v) => parseInt(v, 16));
+  const a = parse(hex);
+  const b = parse(base);
+  if (!a || !b) return hex;
+  return `rgb(${a.map((v, i) => Math.round(v * amount + b[i] * (1 - amount))).join(", ")})`;
 }
