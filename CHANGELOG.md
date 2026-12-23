@@ -12,7 +12,7 @@ Fixes the crash on long recordings. An installed engine and models keep working.
 - The unit label of the spectrum chart no longer overlaps the top value.
 
 ### Performance
-- Analysing and enhancing long recordings needs far less memory. For a 1 h 43 min stereo WAV, analysis now peaks at 3.7 GB and enhancing at about 5 GB; both needed about 12 GB before. Results are unchanged.
+- Analysing and enhancing long recordings needs far less memory. For a 1 h 43 min stereo WAV, analysis now peaks at 3.7 GB and enhancing at 5.4 GB; both would have needed about 12 GB before. Results are unchanged.
 
 ### Changed
 - Updated Tauri to 2.13 and all other npm and Rust dependencies, including security fixes in the build tools.
