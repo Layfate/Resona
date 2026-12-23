@@ -53,13 +53,15 @@ python -m resona_worker bench --seconds 60
 
 | Suite | Command | Covers |
 |---|---|---|
-| Frontend | `npm test` | formatting, loudness-match maths, presets, WCAG contrast of every theme |
+| Frontend | `npm test` | A/B player loading (long files are streamed), formatting, loudness-match maths, presets, WCAG contrast of every theme |
 | Worker | `cd worker && pytest` | BS.1770 (EBU 3341 cases), true peak, limiter, STFT reconstruction, chunk seamlessness, resampling, declip SNR gain, de-hiss, cut-off detection on real MP3 encodes, CLI end-to-end for every format, alignment to ±1 sample, cancellation without partial files |
 | Model | `RESONA_MODELS_DIR=… pytest` | DeepFilterNet3 vs the official implementation, SNR improvement, chunked = whole |
 | Backend | `cd src-tauri && cargo test` | settings, protocol parsing, unique output names, temp cleanup, uv archive extraction, **headless end-to-end queue test** (real worker, completion and cancellation) |
 | Engine install | `RESONA_ENGINE_VARIANT=cpu cargo test -- --ignored engine_install` | real uv download and checksum, Python install, package install, verification (network) |
 
 Lint: `npm run lint`, `cd worker && ruff check .`, `cd src-tauri && cargo clippy --all-targets -- -D warnings && cargo fmt --check`.
+
+CI runs all of this on Windows, macOS and Linux, except for commits that only change Markdown. When GitHub has no free macOS runner, `retry-unassigned.yml` re-runs the jobs that never started, up to four times.
 
 ## Building installers
 
