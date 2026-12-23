@@ -68,7 +68,7 @@ const model = {
 };
 
 const engineInfo = {
-  version: "0.2.0",
+  version: "0.2.1",
   protocol: 1,
   python: "3.12.10",
   executable: "C:\\Users\\you\\AppData\\Roaming\\io.github.resona\\engine\\venv\\Scripts\\python.exe",
@@ -129,12 +129,12 @@ export function installMocks() {
       switch (cmd) {
         case "app_info":
           return {
-            version: "0.2.0",
+            version: "0.2.1",
             platform: "windows",
             arch: "x86_64",
             paths: { appData: "", config: "", cache: "", logs: "", models: "", engine: "", previews: "", worker: "" },
             python: { path: engineInfo.executable, source: "engine" },
-            engine: { variant: "cpu", uvVersion: "0.12.19", pythonVersion: "3.12", installedAt: "", appVersion: "0.2.0" },
+            engine: { variant: "cpu", uvVersion: "0.12.19", pythonVersion: "3.12", installedAt: "", appVersion: "0.2.1" },
             engineInstalling: false,
             nvidiaGpu: true,
             variants: ["cpu", "cuda", "directml"],

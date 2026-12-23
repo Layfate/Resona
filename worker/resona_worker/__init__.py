@@ -6,5 +6,5 @@ newline-delimited JSON messages written to stdout; human-readable logs go to
 stderr so they never corrupt the protocol stream.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 PROTOCOL_VERSION = 1

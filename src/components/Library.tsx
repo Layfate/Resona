@@ -168,7 +168,7 @@ export function Library() {
         <Logo size={32} className="rounded-[10px]" />
         <div className="min-w-0 flex-1 leading-tight">
           <div className="text-[15px] font-semibold tracking-tight">Resona</div>
-          <div className="text-[11px] text-ink-3">v{appInfo?.version ?? "0.2.0"}</div>
+          <div className="text-[11px] text-ink-3">v{appInfo?.version ?? "0.2.1"}</div>
         </div>
         <IconButton label="Settings" onClick={() => openSettings("general")}>
           <Settings size={17} />

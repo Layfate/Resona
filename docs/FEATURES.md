@@ -2,7 +2,7 @@
 
 What Resona does today, how fast it is, and where it falls short. Each feature is labelled **working** (tested against what it claims), **experimental** or **planned**. See the [contributing guide](../CONTRIBUTING.md) for the rule behind these labels.
 
-## Status at v0.2.0
+## Status at v0.2.1
 
 | Feature | Status | What it is |
 |---|---|---|
