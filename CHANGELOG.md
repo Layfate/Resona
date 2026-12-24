@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
-## [0.4.5] — Unreleased
+## [0.4.5] — 2026-12-24
 
 Previews, tags, a queue that survives a restart, and two optional AI models. An installed engine and models keep working.
 
@@ -86,6 +86,7 @@ First public MVP.
 - No neural super-resolution model yet (bandwidth extension is DSP).
 - Clipping that was later lossy-encoded is not reliably detected.
 
+[0.4.5]: https://github.com/Layfate/Resona/releases/tag/v0.4.5
 [0.2.1]: https://github.com/Layfate/Resona/releases/tag/v0.2.1
 [0.2.0]: https://github.com/Layfate/Resona/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Layfate/Resona/releases/tag/v0.1.0
