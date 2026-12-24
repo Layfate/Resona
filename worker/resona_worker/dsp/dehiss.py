@@ -22,6 +22,7 @@ from .stft import Stft
 
 N_FFT = 2048
 HOP = 512
+MAX_FRAMES = 40_000  # frames the noise profile is estimated from
 
 
 def _frame_count(stft: Stft, n: int) -> int:
@@ -35,11 +36,13 @@ def estimate_noise_profile(audio: np.ndarray, sr: int, quiet_fraction: float = 0
     n = audio.shape[1]
     step = sr * 30
     starts = range(0, n, step)
-    # One row per frame of the whole file: about as large as the audio, so never copy it.
-    p = np.empty((sum(_frame_count(stft, min(step, n - a)) for a in starts), stft.bins), dtype=np.float32)
+    # Every frame of files up to ~8 minutes; evenly spaced frames of longer ones, to bound memory.
+    every = 1 + sum(_frame_count(stft, min(step, n - a)) for a in starts) // MAX_FRAMES
+    rows = sum(-(-_frame_count(stft, min(step, n - a)) // every) for a in starts)
+    p = np.empty((rows, stft.bins), dtype=np.float32)
     row = 0
     for a in starts:
-        spec = stft.forward(audio[:, a:a + step])
+        spec = stft.forward(audio[:, a:a + step])[:, ::every]
         power = np.mean(np.abs(spec) ** 2, axis=0)  # [T, F]
         p[row:row + len(power)] = power
         row += len(power)

@@ -24,6 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import buffers, tags
 from .protocol import WorkerError, log
 
 try:  # soundfile is a hard requirement, but give a clear error when missing.
@@ -146,13 +147,19 @@ def _decode_ffmpeg(path: str, ffmpeg: str) -> tuple[np.ndarray, int]:
     sr, ch, _ = _probe_ffmpeg(path, ffmpeg)
     cmd = [ffmpeg, "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-f", "f32le",
            "-acodec", "pcm_f32le", "-ac", str(ch), "-ar", str(sr), "-"]
-    proc = subprocess.run(cmd, capture_output=True, creationflags=_NO_WINDOW)
-    if proc.returncode != 0:
-        msg = proc.stderr.decode(errors="replace").strip().splitlines()[-1:] or ["unknown error"]
-        raise WorkerError("decode_failed", f"FFmpeg failed to decode the file: {msg[0]}")
-    data = np.frombuffer(proc.stdout, dtype="<f4")
-    frames = len(data) // ch
-    audio = data[: frames * ch].reshape(frames, ch).T.copy()
+    # Decoded samples go through a temporary file: long recordings do not fit in a pipe buffer.
+    with tempfile.TemporaryFile(dir=buffers.temp_dir(), prefix="resona-") as raw:
+        proc = subprocess.run(cmd, stdout=raw, stderr=subprocess.PIPE, creationflags=_NO_WINDOW)
+        if proc.returncode != 0:
+            msg = proc.stderr.decode(errors="replace").strip().splitlines()[-1:] or ["unknown error"]
+            raise WorkerError("decode_failed", f"FFmpeg failed to decode the file: {msg[0]}")
+        frames = raw.seek(0, os.SEEK_END) // (4 * ch)
+        raw.seek(0)
+        audio = buffers.allocate((ch, frames))
+        block = 1 << 20
+        for a in range(0, frames, block):
+            n = min(block, frames - a)
+            audio[:, a:a + n] = np.frombuffer(raw.read(n * ch * 4), dtype="<f4").reshape(n, ch).T
     return audio, sr
 
 
@@ -182,7 +189,7 @@ def probe(path: str, ffmpeg: str | None = None) -> AudioInfo:
 def _read_soundfile(path: str, block: int = 1 << 20) -> tuple[np.ndarray, int]:
     """Decode block by block straight into ``[C, N]``, so the file is held in memory only once."""
     with sf.SoundFile(path) as fh:
-        audio = np.empty((fh.channels, max(fh.frames, 0)), dtype=np.float32)
+        audio = buffers.allocate((fh.channels, max(fh.frames, 0)))
         pos = 0
         while pos < audio.shape[1]:
             data = fh.read(min(block, audio.shape[1] - pos), dtype="float32", always_2d=True)
@@ -190,7 +197,7 @@ def _read_soundfile(path: str, block: int = 1 << 20) -> tuple[np.ndarray, int]:
                 break
             audio[:, pos:pos + len(data)] = data.T
             pos += len(data)
-        return np.ascontiguousarray(audio[:, :pos]), int(fh.samplerate)
+        return (audio if pos == audio.shape[1] else audio[:, :pos]), int(fh.samplerate)
 
 
 def load_audio(path: str, ffmpeg: str | None = None) -> tuple[np.ndarray, int, AudioInfo]:
@@ -260,14 +267,27 @@ def save_audio(
     tmp = _temp_path(dest_p)
     ff = find_ffmpeg(ffmpeg)
     encoder = "libsndfile"
+    warnings: list[str] = []
+    meta = tags.Tags()
+    if metadata_source:
+        try:
+            meta = tags.read(metadata_source, ff)
+        except Exception as exc:  # damaged tags must never cost the user the audio
+            log(f"Could not read tags: {exc!r}", "warn")
+            warnings.append("The tags of the original file could not be read, so they were not copied.")
     try:
         if fmt in ("m4a", "alac") or (fmt in ("mp3", "opus") and ff):
             if not ff:
                 raise WorkerError("ffmpeg_required", f"Exporting {EXPORT_FORMATS[fmt]['label']} requires FFmpeg.")
-            _encode_ffmpeg(tmp, audio, sr, fmt, bit_depth, bitrate_kbps, ff, metadata_source)
+            _encode_ffmpeg(tmp, audio, sr, fmt, bit_depth, bitrate_kbps, ff, metadata_source, meta.cover)
             encoder = "ffmpeg"
         else:
             _encode_soundfile(tmp, audio, sr, fmt, bit_depth, bitrate_kbps)
+        try:
+            tags.write(tmp, fmt, meta)
+        except Exception as exc:
+            log(f"Could not write tags: {exc!r}", "warn")
+            warnings.append("The tags could not be written to the exported file.")
         os.replace(tmp, dest_p)
     except BaseException:
         try:
@@ -275,7 +295,8 @@ def save_audio(
         except OSError:
             pass
         raise
-    return {"path": str(dest_p), "format": fmt, "encoder": encoder, "bytes": dest_p.stat().st_size}
+    return {"path": str(dest_p), "format": fmt, "encoder": encoder, "bytes": dest_p.stat().st_size,
+            "warnings": warnings}
 
 
 def _blocks(audio: np.ndarray, block: int) -> Iterator[np.ndarray]:
@@ -324,11 +345,21 @@ def _encode_soundfile(tmp: Path, audio: np.ndarray, sr: int, fmt: str, bit_depth
 
 
 def _encode_ffmpeg(tmp: Path, audio: np.ndarray, sr: int, fmt: str, bit_depth: int, kbps: int,
-                   ffmpeg: str, metadata_source: str | None) -> None:
+                   ffmpeg: str, metadata_source: str | None, cover: tags.Picture | None = None) -> None:
     ch = audio.shape[0]
     cmd = [ffmpeg, "-v", "error", "-nostdin", "-y", "-f", "f32le", "-ar", str(sr), "-ac", str(ch), "-i", "-"]
-    if metadata_source and Path(metadata_source).is_file():
-        cmd += ["-i", metadata_source, "-map", "0:a", "-map_metadata", "1"]
+    mp4 = fmt in ("m4a", "alac")
+    art: Path | None = None
+    if mp4 and metadata_source and Path(metadata_source).is_file():
+        cmd += ["-i", metadata_source]
+        if cover and cover.mime in ("image/jpeg", "image/png"):
+            art = tmp.with_name(tmp.name + (".png" if cover.mime == "image/png" else ".jpg"))
+            cmd += ["-i", str(art), "-map", "0:a", "-map", "2:v", "-c:v", "copy", "-disposition:v:0", "attached_pic"]
+        else:
+            cmd += ["-map", "0:a"]
+        cmd += ["-map_metadata", "1"]
+    else:
+        cmd += ["-map_metadata", "-1"]  # tags.write() adds them
     if fmt == "mp3":
         cmd += ["-c:a", "libmp3lame", "-b:a", f"{kbps}k"]
     elif fmt == "opus":
@@ -338,6 +369,16 @@ def _encode_ffmpeg(tmp: Path, audio: np.ndarray, sr: int, fmt: str, bit_depth: i
     elif fmt == "alac":
         cmd += ["-c:a", "alac", "-sample_fmt", "s16p" if bit_depth == 16 else "s32p"]
     cmd += ["-f", {"mp3": "mp3", "opus": "ogg", "m4a": "ipod", "alac": "ipod"}[fmt], str(tmp)]
+    try:
+        if art and cover:
+            art.write_bytes(cover.data)
+        _pipe_to_ffmpeg(cmd, audio)
+    finally:
+        if art:
+            art.unlink(missing_ok=True)
+
+
+def _pipe_to_ffmpeg(cmd: list[str], audio: np.ndarray) -> None:
     # stderr goes to a file: a full pipe would deadlock while we are still writing stdin.
     with tempfile.TemporaryFile() as errors:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors,

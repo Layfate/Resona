@@ -7,8 +7,8 @@ import copy
 DEFAULT_STAGES: dict = {
     "declip": {"enabled": False},
     "denoise": {"enabled": False, "engine": "spectral", "strength": 0.5},
-    "vocal": {"enabled": False, "amountDb": 3.0},
-    "bandwidth": {"enabled": False, "strength": 0.5},
+    "vocal": {"enabled": False, "engine": "dfn", "amountDb": 3.0},
+    "bandwidth": {"enabled": False, "engine": "dsp", "strength": 0.5},
 }
 
 PRESETS: dict[str, dict] = {

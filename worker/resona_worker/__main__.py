@@ -66,6 +66,12 @@ def cmd_preview(args: argparse.Namespace) -> dict:
     return {"output": written["path"], "info": info.to_dict()}
 
 
+def cmd_spectrogram(args: argparse.Namespace) -> dict:
+    from . import spectrogram
+
+    return spectrogram.run(args.inputs, args.ffmpeg)
+
+
 def cmd_process(args: argparse.Namespace) -> dict:
     from . import pipeline
 
@@ -130,6 +136,9 @@ def build_parser() -> argparse.ArgumentParser:
     pv.add_argument("input")
     pv.add_argument("output")
 
+    sg = sub.add_parser("spectrogram", help="Compact spectrograms of one or two files on shared axes")
+    sg.add_argument("inputs", nargs="+")
+
     pr = sub.add_parser("process", help="Run an enhancement job")
     pr.add_argument("--job", required=True, help="Path to a job JSON file, or '-' for stdin")
 
@@ -149,6 +158,7 @@ COMMANDS = {
     "info": cmd_info,
     "analyze": cmd_analyze,
     "preview": cmd_preview,
+    "spectrogram": cmd_spectrogram,
     "process": cmd_process,
     "models": cmd_models,
     "bench": cmd_bench,

@@ -3,3 +3,5 @@
 *.ico binary
 *.icns binary
 *.npz binary
+*.onnx binary
+*.npz binary

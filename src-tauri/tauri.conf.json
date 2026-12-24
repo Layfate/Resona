@@ -45,6 +45,7 @@
       "../worker/resona_worker/*.py": "worker/resona_worker/",
       "../worker/resona_worker/dsp/*.py": "worker/resona_worker/dsp/",
       "../worker/resona_worker/models/*.py": "worker/resona_worker/models/",
+      "../worker/resona_worker/models/*.onnx": "worker/resona_worker/models/",
       "../worker/requirements/*.txt": "worker/requirements/"
     },
     "category": "Music",

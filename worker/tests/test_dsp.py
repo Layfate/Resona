@@ -115,6 +115,13 @@ def _music_like(sr=44100, seconds=1.5, seed=4):
     return (x / np.max(np.abs(x))).astype(np.float32)[None, :]
 
 
+def _mask(x):
+    mask = np.zeros(x.shape, dtype=bool)
+    for s, e in zip(*declip.clipped_runs(x), strict=True):
+        mask[s:e] = True
+    return mask
+
+
 def test_declip_detects_and_improves_snr():
     clean = _music_like()
     clipped = np.clip(clean * 1.0, -0.6, 0.6)
@@ -127,7 +134,7 @@ def test_declip_detects_and_improves_snr():
     after = snr_db(clean, restored)
     assert after > before + 6.0, (before, after)
     # Unclipped samples are untouched.
-    mask, _, _ = declip.clip_mask(clipped[0])
+    mask = _mask(clipped[0])
     assert np.array_equal(restored[0][~mask], clipped[0][~mask])
 
 
@@ -155,7 +162,7 @@ def test_declip_never_spikes_far_beyond_true_peak():
     restored, n = declip.declip_channel(clipped)
     assert n > 0
     assert np.max(np.abs(restored)) < 1.5 * np.max(np.abs(ref))
-    mask, _, _ = declip.clip_mask(clipped)
+    mask = _mask(clipped)
     assert np.sum((restored[mask] - ref[mask]) ** 2) < np.sum((clipped[mask] - ref[mask]) ** 2)
 
 
@@ -263,3 +270,108 @@ def test_noise_floor_only_reported_with_quiet_passages():
     with_pause = np.concatenate([dense, hiss + 0.0], axis=1)
     nf = noise_floor_db(with_pause, sr)
     assert nf is not None and -54 < nf < -46
+
+
+# -------------------------------------------------------- clipping detection
+
+def _varied_music(seconds=8.0, sr=44100):
+    from resona_worker.benchmark import synthetic_music
+
+    x = synthetic_music(seconds, sr)
+    return (x / np.max(np.abs(x))).astype(np.float32)
+
+
+def test_clipping_is_found_in_a_quieter_section_and_behind_one_loud_sample():
+    clipped = np.clip(_varied_music() * 2.0, -0.8, 0.8)
+    plain = declip.detect(clipped)
+    hidden = clipped.copy()
+    hidden[:, : hidden.shape[1] // 2] *= 0.9
+    hidden[:, 5000] = 0.99
+    found = declip.detect(hidden)
+    assert plain.is_clipped and found.is_clipped
+    assert found.runs > 0.95 * plain.runs
+
+
+@pytest.mark.parametrize("gain", [2.0, 4.0])
+def test_limited_music_is_not_reported_as_clipped(gain):
+    limited, reduction = limiter.limit(_varied_music() * gain, 44100, -1.0)
+    assert reduction > 3
+    stats = declip.detect(np.round(limited * 32767).astype(np.float32) / 32768)
+    assert not stats.is_clipped and not stats.is_softened
+
+
+@pytest.mark.parametrize("freq", [25, 45, 110, 440])
+def test_pure_tones_are_not_reported_as_clipped(freq):
+    tone = np.round(sine(freq, 6.0, 44100, amp=0.6) * 32767).astype(np.float32) / 32768
+    assert not declip.detect(tone).is_clipped
+    assert declip.detect(np.clip(tone, -0.45, 0.45)).is_clipped
+
+
+def _dense(seconds=6.0, sr=44100):
+    t = np.arange(int(sr * seconds)) / sr
+    x = sum(np.sin(2 * np.pi * f * t + f) for f in (110, 164.8, 220, 277.2, 1500))
+    return (x / np.max(np.abs(x))).astype(np.float32)[None, :]
+
+
+def test_blurred_clipping_is_recognised_and_repaired():
+    # Noise breaks the level tops, as a lossy encoder does; the shape of the peaks remains.
+    ref = _dense() * 2.0
+    rng = np.random.default_rng(2)
+    damaged = np.clip(ref, -0.9, 0.9) + rng.standard_normal(ref.shape).astype(np.float32) * 0.002
+    stats = declip.detect(damaged)
+    assert stats.is_softened and not stats.is_clipped
+    assert not declip.detect(_dense() * 0.9 + rng.standard_normal(ref.shape).astype(np.float32) * 0.002).is_softened
+    repaired, n = declip.declip(damaged, softened=True)
+    assert n > 0 and snr_db(ref, repaired) > snr_db(ref, damaged) + 1.0
+
+
+def test_declip_region_leaves_the_rest_untouched():
+    clipped = np.clip(_varied_music() * 2.0, -0.8, 0.8)
+    a, b = 100_000, 200_000
+    part, n = declip.declip(clipped, region=(a, b))
+    whole, _ = declip.declip(clipped)
+    assert n > 0
+    assert np.array_equal(part[:, : a - 2000], clipped[:, : a - 2000])
+    np.testing.assert_allclose(part[:, a + 2000:b - 2000], whole[:, a + 2000:b - 2000], atol=1e-6)
+
+
+# --------------------------------------------------------- block processing
+
+def test_resampling_in_blocks_matches_whole_file(monkeypatch):
+    from resona_worker.dsp import resample as rs
+
+    x = np.random.default_rng(0).standard_normal((2, 300_001)).astype(np.float32)
+    for a, b in ((44100, 48000), (48000, 44100), (22050, 48000), (96000, 44100)):
+        whole = resample(x, a, b)
+        with monkeypatch.context() as m:
+            m.setattr(rs, "BLOCK", 40_000)
+            np.testing.assert_allclose(resample(x, a, b), whole, atol=2e-6)
+
+
+def test_limiting_in_blocks_and_in_place_matches_whole_file(monkeypatch):
+    x = _varied_music() * 3.0
+    whole, r1 = limiter.limit(x, 44100, -1.0)
+    monkeypatch.setattr(limiter, "BLOCK", 30_011)
+    blocks, r2 = limiter.limit(x, 44100, -1.0)
+    y = x.copy()
+    placed, r3 = limiter.limit(y, 44100, -1.0, in_place=True)
+    np.testing.assert_allclose(blocks, whole, atol=2e-5)
+    assert placed is y and np.array_equal(placed, blocks)
+    assert r1 == pytest.approx(r2, abs=1e-3) and r2 == r3
+
+
+def test_large_arrays_live_on_disk_and_clean_up(monkeypatch, tmp_path):
+    from resona_worker import buffers
+    from resona_worker.protocol import WorkerError
+
+    monkeypatch.setattr(buffers, "DISK_THRESHOLD", 1000)
+    monkeypatch.setenv("RESONA_TEMP_DIR", str(tmp_path))
+    a = buffers.allocate((2, 5000))
+    assert isinstance(a, np.memmap) and not a.any()
+    a[:] = 1.5
+    assert float(a.sum()) == 15000
+    del a
+    assert not list(tmp_path.iterdir())
+    monkeypatch.setattr(buffers, "_KEEP_FREE", 1 << 60)
+    with pytest.raises(WorkerError, match="temporary space"):
+        buffers.allocate((2, 5000))

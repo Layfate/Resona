@@ -31,3 +31,21 @@ def sine(freq: float, seconds: float, sr: int, amp: float = 1.0, channels: int =
 def snr_db(ref: np.ndarray, est: np.ndarray) -> float:
     err = ref - est
     return float(10 * np.log10(np.sum(ref.astype(np.float64) ** 2) / max(np.sum(err.astype(np.float64) ** 2), 1e-20)))
+
+
+class _RequiresModel:
+    """``@requires_model("apollo")`` skips a test when that model is not in RESONA_MODELS_DIR."""
+
+    def __call__(self, model_id: str):
+        return pytest.mark.skipif(not (Path(self.root()) / model_id / "resona-model.json").is_file(),
+                                  reason=f"{model_id} not installed (set RESONA_MODELS_DIR)")
+
+    @staticmethod
+    def root() -> str:
+        return os.environ.get("RESONA_MODELS_DIR", "no-models")
+
+    def dir(self, model_id: str) -> Path:
+        return Path(self.root()) / model_id
+
+
+requires_model = _RequiresModel()

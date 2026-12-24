@@ -13,6 +13,8 @@ from collections.abc import Callable
 
 import numpy as np
 
+from ..buffers import allocate
+
 ChunkFn = Callable[[np.ndarray], np.ndarray]
 
 
@@ -46,7 +48,7 @@ def process_chunked(
         if on_progress:
             on_progress(1.0)
         return _checked(out, audio.shape)
-    out = np.zeros(audio.shape, dtype=np.float32)
+    out = allocate(audio.shape)
     half = fade // 2
     for idx, (a, b, pa, pb) in enumerate(plan):
         y = _checked(fn(audio[:, pa:pb]), (audio.shape[0], pb - pa))

@@ -38,7 +38,7 @@ class ModelSpec:
     url: str
     sha256: str
     size: int
-    archive: str  # "tar.gz" | "file"
+    archive: str  # "tar.gz" | "files" (every file is downloaded from url + name)
     files: dict[str, str] = field(default_factory=dict)  # archive member -> sha256
     sample_rate: int = 48000
     description: str = ""
@@ -80,7 +80,58 @@ DEEPFILTERNET3 = ModelSpec(
     ),
 )
 
-REGISTRY: dict[str, ModelSpec] = {m.id: m for m in (DEEPFILTERNET3,)}
+SPLEETER = ModelSpec(
+    id="spleeter-2stems",
+    name="Spleeter (2 stems)",
+    version="1.4.0, ONNX fp16 (2025-05-23)",
+    tasks=("vocal",),
+    engine="onnx",
+    license="MIT",
+    license_url="https://github.com/deezer/spleeter/blob/master/LICENSE",
+    source="https://github.com/deezer/spleeter",
+    paper="Hennequin et al., “Spleeter: a fast and efficient music source separation tool with pre-trained models”, JOSS 2020",
+    url="https://huggingface.co/csukuangfj/sherpa-onnx-spleeter-2stems-fp16/resolve/93ba771920ade509f8cbd6825b1a90856c797e08/",
+    sha256="",
+    size=39362041,
+    archive="files",
+    files={
+        "vocals.fp16.onnx": "24cef84aedcd1fe87c0b743ef3370ad34dc1fabf6c9014d6128a75a538c7b668",
+        "accompaniment.fp16.onnx": "d14cea55793cc531a5875f5f4da08207d1c5ab9292e8e0099a104eecb014fcc0",
+    },
+    sample_rate=44100,
+    description="Separates the vocals of a song from the instruments, so Vocal clarity can lift only the voice.",
+    limitations=(
+        "Separates up to 11 kHz; above that the balance is estimated. Some instruments leak into the vocals, "
+        "so Resona only uses them to raise the voice in the mix, never to export stems."
+    ),
+    experimental=True,
+)
+
+APOLLO = ModelSpec(
+    id="apollo",
+    name="Apollo",
+    version="2024-09-06",
+    tasks=("bandwidth",),
+    engine="onnx",
+    license="CC BY-SA 4.0",
+    license_url="https://creativecommons.org/licenses/by-sa/4.0/",
+    source="https://github.com/JusperLee/Apollo",
+    paper="Li & Luo, “Apollo: Band-sequence Modeling for High-Quality Audio Restoration”, 2024",
+    url="https://huggingface.co/JusperLee/Apollo/resolve/c68bd80fdd9c0d93d2f4a833cb154624f660a561/",
+    sha256="",
+    size=66541845,
+    archive="files",
+    files={"pytorch_model.bin": "99d9af7f1ff20e63c393035513a655392818d66b4d7fc23d658175c1f15e8d76"},
+    sample_rate=44100,
+    description="Rebuilds music damaged by strong lossy compression, such as low-bitrate MP3.",
+    limitations=(
+        "Helps clearly at 64 kbps, little at 128 kbps, and makes better files worse, so Resona only uses it when "
+        "the audio is cut off below 17 kHz. About half real-time speed on a CPU; a GPU engine is ~10 times faster."
+    ),
+    experimental=True,
+)
+
+REGISTRY: dict[str, ModelSpec] = {m.id: m for m in (DEEPFILTERNET3, SPLEETER, APOLLO)}
 
 MANIFEST = "resona-model.json"
 
@@ -161,6 +212,16 @@ def _safe_extract(archive: Path, spec: ModelSpec, target: Path) -> None:
             out.write_bytes(data)
 
 
+def _fetch(spec: ModelSpec, url: str, dest: Path, sha256: str, on_progress: Callable[[float], None] | None) -> None:
+    try:
+        _download(url, dest, spec.size // max(len(spec.files), 1), on_progress)
+    except Exception as exc:
+        raise WorkerError("download_failed", f"Could not download {spec.name}: {exc}") from exc
+    digest = sha256_file(dest)
+    if digest != sha256:
+        raise WorkerError("model_corrupt", f"Checksum mismatch for {spec.name} (got {digest[:12]}…)")
+
+
 def install(models_root: str | os.PathLike, model_id: str,
             on_progress: Callable[[float], None] | None = None) -> dict:
     spec = get(model_id)
@@ -169,23 +230,17 @@ def install(models_root: str | os.PathLike, model_id: str,
     final = model_dir(root, spec.id)
     with tempfile.TemporaryDirectory(dir=root, prefix=f".{spec.id}-") as tmp:
         tmp_p = Path(tmp)
-        archive = tmp_p / "download"
-        log(f"Downloading {spec.name} from {spec.url}")
-        try:
-            _download(spec.url, archive, spec.size, on_progress)
-        except WorkerError:
-            raise
-        except Exception as exc:
-            raise WorkerError("download_failed", f"Could not download {spec.name}: {exc}") from exc
-        digest = sha256_file(archive)
-        if digest != spec.sha256:
-            raise WorkerError("model_corrupt", f"Checksum mismatch for {spec.name} (got {digest[:12]}…)")
         staging = tmp_p / "staging"
         staging.mkdir()
+        log(f"Downloading {spec.name} from {spec.url}")
         if spec.archive == "tar.gz":
+            archive = tmp_p / "download"
+            _fetch(spec, spec.url, archive, spec.sha256, on_progress)
             _safe_extract(archive, spec, staging)
         else:
-            shutil.copy2(archive, staging / Path(next(iter(spec.files))).name)
+            for i, (name, digest) in enumerate(spec.files.items()):
+                part = (lambda f, i=i: on_progress((i + f) / len(spec.files))) if on_progress else None
+                _fetch(spec, spec.url + name, staging / name, digest, part)
         (staging / MANIFEST).write_text(json.dumps({
             "id": spec.id, "version": spec.version, "sha256": spec.sha256, "url": spec.url,
             "license": spec.license, "installedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -199,6 +254,8 @@ def install(models_root: str | os.PathLike, model_id: str,
 def install_from_archive(models_root: str | os.PathLike, model_id: str, archive_path: str) -> dict:
     """Install from a local archive (offline installs, CI caches). Still verified."""
     spec = get(model_id)
+    if spec.archive != "tar.gz":
+        raise WorkerError("bad_args", f"{spec.name} is not distributed as an archive.")
     root = Path(models_root)
     root.mkdir(parents=True, exist_ok=True)
     if sha256_file(Path(archive_path)) != spec.sha256:
