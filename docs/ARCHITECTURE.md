@@ -16,21 +16,26 @@ src-tauri/      Rust backend
   src/worker.rs     process spawning + JSON-lines protocol
   src/engine.rs     managed Python runtime via pinned uv
   src/settings.rs   persisted preferences
+  src/storage.rs    atomic JSON files (queue, session, presets, analyses)
+  src/updates.rs    signed updates from GitHub releases
   src/paths.rs      data/config/cache/log/model locations
 worker/
   resona_worker/    the Python package (bundled as a Tauri resource)
     pipeline.py       stage orchestration
     analysis.py       diagnosis (clipping, bandwidth, loudness, noise floor)
     audio_io.py       decode/encode (libsndfile, optional FFmpeg)
+    tags.py           copies tags and cover art between formats
+    buffers.py        large arrays in self-deleting temporary files
+    spectrogram.py    compact spectrograms for the UI
     dsp/              loudness, limiter, declip, de-hiss, bandwidth, STFT, chunking, resampling
-    models/           registry (download/verify) + DeepFilterNet3 ONNX inference
+    models/           registry (download/verify) + ONNX inference for DeepFilterNet3, Spleeter and Apollo
   requirements/     engine variants (cpu, cuda, directml)
   tests/
 ```
 
 ## Process model
 
-Every operation (`info`, `analyze`, `preview`, `process`, `models …`, `bench`) runs in a **new worker process**:
+Every operation (`info`, `analyze`, `preview`, `spectrogram`, `process`, `models …`, `bench`) runs in a **new worker process**:
 
 * The UI process never loads native audio or ML libraries.
 * **Cancellation is a kill.** It is immediate and reliable, even inside a long native call.
@@ -68,8 +73,9 @@ decode ─► declip (native rate) ─► resample ─► global analysis ─►
 * **Global analysis before chunking.** The noise profile, the cut-off and the reference loudness are measured once, so every chunk uses identical parameters.
 * **Chunking** (`dsp/chunking.py`): cores of *N* seconds (default 20) are processed with 2 s of context on each side. Only the core plus a 0.5 s linear crossfade is kept. Adjacent ramps are amplitude-complementary, so identical outputs reconstruct exactly. The context lets recurrent models and running normalisations warm up. A test checks that a non-causal filter processed in chunks matches whole-file processing to > 60 dB.
 * **Mastering**: integrated loudness (BS.1770-4) is matched to the input (or normalised to a target). A non-causal look-ahead **true-peak limiter** follows: gain is held by a min-filter over ±w and smoothed by a box filter of width w. Any average over the hold window is ≤ the required gain, so the ceiling is guaranteed without hard clipping. The limiter is channel-linked to keep the stereo image.
-* **Bounded memory**: decoding, analysis, limiting and encoding work block by block, so a job holds the audio itself plus at most a few same-length arrays. `tests/test_long_files.py` guards this.
+* **Bounded memory**: decoding, analysis, limiting and encoding work block by block, and arrays above 256 MB live in memory-mapped temporary files (`buffers.py`). The system can write their pages back to disk instead of running out of memory, and deletes the files even when the process is killed. A clear error is raised when the disk is too full. `tests/test_long_files.py` guards this.
 * **Exact duration**: output length is forced to `round(N_in · sr_out / sr_in)` samples. Tests check click positions survive processing to within ±1 sample on each channel.
+* **Section previews** measure the whole file, process one section with 2 s of context, aligned to the STFT grid, and then crop. That is why a preview matches the same seconds of the full result. The original section is written too, so the A/B player compares two files of equal length.
 * **Atomic output**: the encoder writes `.<name>.resona-XXXX.tmp.<ext>` and renames it on success. The Rust side deletes leftovers on cancel or failure.
 
 ## DeepFilterNet3 inference
@@ -84,6 +90,17 @@ decode ─► declip (native rate) ─► resample ─► global analysis ─►
 6. libDF synthesis, then delay compensation of n_fft − hop samples.
 
 It matches the official PyTorch implementation to a 77.7 dB match-SNR on the project's demo file. `tests/test_deepfilternet.py` re-checks this against a stored reference in CI.
+
+## State between sessions
+
+* `queue.json`: jobs, written by the Rust core after every change of state. Jobs that were waiting or running come back as *interrupted* and wait for the user, because restarting them unasked could repeat a crash forever. Finished jobs return if their output still exists.
+* `session.json`: file list, selection and stages. `presets.json`: the user's presets. The UI validates both when it loads them (`parseStages`, `parseUserPresets`).
+* `cache/analyses/`: analyses by path, size, modification time and app version.
+* Only one instance of the app runs at a time, so two windows cannot overwrite each other's state.
+
+## Updates
+
+`updates.rs` reads `latest.json` from the latest GitHub release. The updater checks each package against the public key in `tauri.conf.json` before installing. Installing needs the user's confirmation and is refused while files are being processed.
 
 ## A/B playback
 

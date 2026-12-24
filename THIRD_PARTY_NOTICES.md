@@ -7,6 +7,8 @@ Resona itself is MIT-licensed. It uses or downloads the following third-party co
 | Component | Licence | Notes |
 |---|---|---|
 | DeepFilterNet3 model (ONNX) | MIT OR Apache-2.0 | © Hendrik Schröter et al. https://github.com/Rikorose/DeepFilterNet |
+| Spleeter 2-stems model (ONNX) | MIT | © Deezer SA. https://github.com/deezer/spleeter. Optional. |
+| Apollo model | CC BY-SA 4.0 | © Kai Li, Yi Luo. https://github.com/JusperLee/Apollo. Optional; used unmodified. |
 | uv | MIT OR Apache-2.0 | © Astral Software Inc. Used to install the private Python runtime. |
 | CPython (python-build-standalone) | PSF License | Installed by uv into Resona's data folder. |
 | NumPy | BSD-3-Clause | |
@@ -16,6 +18,8 @@ Resona itself is MIT-licensed. It uses or downloads the following third-party co
 | FFmpeg (optional, user-installed) | LGPL/GPL depending on the build | Not shipped with Resona. |
 
 ## Bundled in the application
+
+`worker/resona_worker/models/apollo_graph.onnx` re-creates the network structure of Apollo (© Kai Li, Yi Luo). It contains no weights.
 
 | Component | Licence |
 |---|---|

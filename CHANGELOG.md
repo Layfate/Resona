@@ -2,6 +2,28 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.5] — Unreleased
+
+Previews, tags, a queue that survives a restart, and two optional AI models. An installed engine and models keep working.
+
+### Added
+- **Preview 15 s**: hear the current settings on a section from the playhead without processing the whole file.
+- **Tags and cover art** are copied to the exported file in every format. Before, most formats lost the tags, and cover art was never copied.
+- The file list, results, selected preset and stages return after a restart. Files that were being processed can be resumed, also after a crash.
+- Save your own presets, and export or import them as files.
+- **Spectrograms** of the original and enhanced version, and a view of what changed.
+- **Apollo** *(experimental, optional 67 MB download)*: neural restoration of heavily compressed music.
+- **Spleeter** *(experimental, optional 39 MB download)*: Vocal clarity can lift the separated vocals of a song.
+- Resona checks for updates at start and installs them when you confirm. You can turn the check off in Settings. Versions up to 0.2.1 have to be updated by hand once.
+
+### Changed
+- Clipping detection was rewritten. It now finds clipping in quieter passages, under faint noise and behind MP3 compression, and mistakes loud limited music for clipping less often.
+- Only one copy of Resona runs at a time; opening it again shows the running window.
+
+### Performance
+- Large buffers moved to temporary files. Enhancing a 1 h 43 min stereo WAV now peaks at 1.6 GB of memory instead of 5.4 GB, and needs about 6 GB of free disk space meanwhile.
+- Files that were analysed before open without a new analysis.
+
 ## [0.2.1] — 2026-12-23
 
 Fixes the crash on long recordings. An installed engine and models keep working.

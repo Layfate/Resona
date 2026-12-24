@@ -44,13 +44,14 @@ Resona shows its work. In the screenshot above, the flattened peaks of the origi
 ## Features
 
 - **AI noise reduction** with [DeepFilterNet3](https://github.com/Rikorose/DeepFilterNet), plus a music-safe spectral de-hisser for full mixes.
-- **Declipping** that rebuilds flattened peaks.
-- **Bandwidth extension** that fills in the top octave lost to MP3 or low sample rates (DSP, not a neural model).
-- **Vocal clarity** that lifts the centre vocal *(experimental)*.
-- **Fair A/B comparison**: synchronised waveforms, instant switching and loudness matching, so you hear the processing, not a volume change.
+- **Declipping** that rebuilds flattened peaks, also when MP3 compression has blurred them.
+- **Bandwidth extension** that fills in the top octave lost to MP3 or low sample rates. For heavily compressed music there is an optional neural engine, [Apollo](https://github.com/JusperLee/Apollo) *(experimental)*.
+- **Vocal clarity** that lifts the voice, optionally separated from the band with [Spleeter](https://github.com/deezer/spleeter) *(experimental)*.
+- **15-second previews**: hear your settings on one part of a song before you process all of it.
+- **Fair A/B comparison**: synchronised waveforms, instant switching and loudness matching, so you hear the processing, not a volume change. Spectrograms show what was added and removed.
 - **Safe output**: loudness matched to the original, a −1 dBTP true-peak limit, and originals never overwritten.
-- **Batch processing** of files and folders. Exports WAV, FLAC, AIFF, MP3, Ogg and Opus, plus AAC/ALAC with FFmpeg.
-- **Presets** for Music, Vocals and Restoration, nine themes, and GPU engines *(experimental; the CPU is fastest today)*.
+- **Batch processing** of files and folders. Exports WAV, FLAC, AIFF, MP3, Ogg and Opus, plus AAC/ALAC with FFmpeg. Tags and cover art are kept, and an interrupted queue can be resumed.
+- **Presets** for Music, Vocals and Restoration, your own presets to save and share, nine themes, and GPU engines *(experimental; the CPU is fastest today)*.
 
 The full status of each feature, benchmarks and known limitations are in [docs/FEATURES.md](docs/FEATURES.md).
 
@@ -64,7 +65,7 @@ The full status of each feature, benchmarks and known limitations are in [docs/F
 
 Get them from [Releases](https://github.com/Layfate/Resona/releases/latest). The installers are not code-signed yet: on Windows choose *More info → Run anyway*; on macOS right-click the app and choose *Open*.
 
-On first launch Resona offers to install its processing engine: a private Python runtime in its own folder (about 100 MB to download for CPU). Your system Python is never touched, and everything works offline afterwards. Install [FFmpeg](https://ffmpeg.org/) as well if you need AAC/ALAC or formats such as M4A and WMA.
+On first launch Resona offers to install its processing engine: a private Python runtime in its own folder (about 100 MB to download for CPU). Your system Python is never touched, and everything works offline afterwards. Resona asks GitHub for a newer version when it starts; you can turn that off in Settings. Install [FFmpeg](https://ffmpeg.org/) as well if you need AAC/ALAC or formats such as M4A and WMA.
 
 ## Usage
 
@@ -100,10 +101,9 @@ Requires Node 20+, stable Rust with the [Tauri 2 prerequisites](https://v2.tauri
 
 ## Roadmap
 
-- Neural super-resolution for music ([AudioSR](https://github.com/haoheliu/versatile_audio_super_resolution), [Apollo](https://github.com/JusperLee/Apollo)) as an optional engine
-- Stem-aware vocal enhancement with [Demucs](https://github.com/facebookresearch/demucs)
-- Declipping for clipped audio that was later lossy-encoded
-- Code signing, an auto-updater and hand-verified macOS/Linux builds
+- Evaluate Apollo and Spleeter on a larger set of real music
+- Code signing and hand-verified macOS/Linux builds
+- Neural super-resolution for low-rate recordings, once a suitable model exists ([what was evaluated](docs/MODELS.md#evaluated-but-not-shipped))
 
 ## Contributing
 

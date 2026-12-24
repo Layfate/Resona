@@ -1,7 +1,7 @@
 {
   "name": "resona",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.4.5",
   "description": "Free, open-source AI audio restoration and enhancement desktop app.",
   "license": "MIT",
   "type": "module",

@@ -1,5 +1,6 @@
 import hashlib
 import io
+import re
 import tarfile
 from dataclasses import replace
 
@@ -63,7 +64,8 @@ def test_rejects_tampered_member_and_ignores_traversal(tmp_path, monkeypatch):
 
 def test_registry_entries_are_pinned():
     for spec in registry.REGISTRY.values():
-        assert len(spec.sha256) == 64
+        # An archive has its own checksum; separate files are covered by theirs.
+        assert len(spec.sha256) == (64 if spec.archive == "tar.gz" else 0)
         assert spec.license and spec.source and spec.limitations
-        assert "/raw/main/" not in spec.url  # immutable commit URL, not a branch
+        assert re.search(r"/(raw|resolve)/[0-9a-f]{40}/", spec.url)  # immutable commit URL, not a branch
         assert spec.files and all(len(h) == 64 for h in spec.files.values())

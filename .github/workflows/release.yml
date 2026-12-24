@@ -84,16 +84,29 @@ jobs:
         shell: bash
         run: find worker/resona_worker -name __pycache__ -type d -prune -exec rm -rf {} +
 
+      # Each kind of signing switches on by itself once its secrets exist (docs/DEVELOPMENT.md).
+      # Empty variables would make the bundler try to sign and fail, so only real values are passed on.
+      - name: Configure signing
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          WINDOWS_CERTIFICATE: ${{ runner.os == 'Windows' && secrets.WINDOWS_CERTIFICATE || '' }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ runner.os == 'Windows' && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
+        run: node scripts/configure_signing.mjs
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Optional code signing — configure these secrets to sign builds:
-          # Windows: TAURI_SIGNING_PRIVATE_KEY (updater) / signtool via tauri.conf.json
-          # macOS:   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
-          #          APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
           releaseId: ${{ needs.create-release.outputs.id }}
-          args: ${{ matrix.args }}
+          args: ${{ matrix.args }} --config src-tauri/signing.conf.json
 
       - name: Keep installers as workflow artifacts (manual runs)
         if: github.ref_type != 'tag'

@@ -21,3 +21,4 @@ worker/.venv/
 Thumbs.db
 .idea/
 *.swp
+src-tauri/signing.conf.json

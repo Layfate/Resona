@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Resona",
-  "version": "0.2.1",
+  "version": "0.4.5",
   "identifier": "io.github.resona",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -28,6 +28,15 @@
       "assetProtocol": {
         "enable": true,
         "scope": []
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYwQkJFMDI3NjA0RUJCM0YKUldRL3UwNWdKK0M3OERqYkVlYk85b3YzS1J1WUFXRHllbndxaXRQeFJNWUpkTE5uSERoRW9XaFEK",
+      "endpoints": ["https://github.com/Layfate/Resona/releases/latest/download/latest.json"],
+      "windows": {
+        "installMode": "passive"
       }
     }
   },

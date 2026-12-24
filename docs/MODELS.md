@@ -40,6 +40,39 @@ Models are downloaded on demand into the app data folder (`…/io.github.resona/
 
 **Limitations.** Trained for speech. On full music mixes it attenuates instruments, so it is not the default for the *Music* preset.
 
+## Spleeter (2 stems)
+
+| | |
+|---|---|
+| **Task** | Separates vocals from accompaniment, 44.1 kHz stereo (used by *Vocal clarity → Song*) |
+| **Authors** | Romain Hennequin, Anis Khlif, Felix Voituret, Manuel Moussallam (Deezer Research) |
+| **Paper** | *Spleeter: a fast and efficient music source separation tool with pre-trained models*, JOSS 2020 |
+| **Licence** | MIT. The paper states that "source code and pre-trained models" are distributed under the MIT licence. The repository's README mentions the licence only for the code, and questions about the weights there have no answer from the maintainers. |
+| **Source** | https://github.com/deezer/spleeter; ONNX export: https://huggingface.co/csukuangfj/sherpa-onnx-spleeter-2stems-fp16 at commit `93ba771920ade509f8cbd6825b1a90856c797e08` |
+| `vocals.fp16.onnx` | `24cef84aedcd1fe87c0b743ef3370ad34dc1fabf6c9014d6128a75a538c7b668` |
+| `accompaniment.fp16.onnx` | `d14cea55793cc531a5875f5f4da08207d1c5ab9292e8e0099a104eecb014fcc0` |
+
+**How Resona uses it.** Both networks estimate magnitudes up to 11 kHz; their ratio is a mask for the original spectrum. The separated voice is added back at +0.5…+6 dB. Stems are never exported.
+
+**Verification.** `tests/test_models.py` mixes speech with synthetic music and requires more than 3 dB of separation, and almost no output when there is no voice. There is no comparison with the original TensorFlow implementation.
+
+## Apollo
+
+| | |
+|---|---|
+| **Task** | Restoration of lossy-compressed music, 44.1 kHz (used by *Bandwidth extension → AI*) |
+| **Authors** | Kai Li, Yi Luo |
+| **Paper** | *Apollo: Band-sequence Modeling for High-Quality Audio Restoration*, 2024 |
+| **Licence** | CC BY-SA 4.0 (weights). Share-alike applies to modified versions of the weights, not to audio processed with them. Resona downloads the original file and does not redistribute it. |
+| **Source** | https://github.com/JusperLee/Apollo; weights: https://huggingface.co/JusperLee/Apollo at commit `c68bd80fdd9c0d93d2f4a833cb154624f660a561` |
+| `pytorch_model.bin` | `99d9af7f1ff20e63c393035513a655392818d66b4d7fc23d658175c1f15e8d76` (66,541,845 bytes) |
+
+**How it runs without PyTorch.** `models/apollo_graph.onnx` describes the network without any weights (`scripts/build_apollo_graph.py` generates it). `models/torch_checkpoint.py` reads the tensors from the published checkpoint. It never runs code from the file: anything except tensors becomes an inert placeholder. ONNX Runtime then receives the tensors as external initializers.
+
+**Verification** against the authors' PyTorch code: 94.0 dB match on CPU and DirectML, 73.1 dB on CUDA. `tests/fixtures/apollo_reference.npz` holds a short reference for CI.
+
+**When it is used.** Measured as log-spectral distance on two songs, Apollo was clearly better than the input at 64 kbps, about equal at 128 kbps and worse at 192 kbps. Resona therefore runs it only when the audio is cut off below 17 kHz, and says so when it does not.
+
 ## Adding a model
 
 1. Confirm the licence of both the **code** and the **weights**, and record them.
@@ -48,11 +81,10 @@ Models are downloaded on demand into the app data folder (`…/io.github.resona/
 4. Add a regression test against the upstream implementation (see `tests/test_deepfilternet.py`) and an objective quality test.
 5. Document it in this file and in the model table in [FEATURES.md](FEATURES.md), and mark it *experimental* until it is evaluated.
 
-## Candidates evaluated but not shipped (v0.1.0)
+## Evaluated but not shipped
 
 | Model | Why not yet |
 |---|---|
-| AudioSR (versatile audio super-resolution) | Code is MIT, but the weight licence needs confirmation. Large (GBs), slow without a GPU, and pinned to old library versions. |
-| Apollo (music restoration of lossy audio) | Weights are CC BY-SA 4.0 (share-alike); needs PyTorch. Planned as an optional engine. |
-| Demucs (htdemucs) | MIT. Needs PyTorch; planned for stem-aware vocal enhancement. |
+| AudioSR (versatile audio super-resolution) | The weights are now marked Apache-2.0, so the licence is no longer the obstacle. They are 6.2 GB, need a separate PyTorch installation, and the package pins NumPy ≤ 1.23.5. |
+| Demucs (htdemucs) | The code is MIT, but its author states that the weights are not covered by that licence and are provided only for scientific purposes. Spleeter is used instead. |
 | HiFi-GAN-BWE / AP-BWE | Speech-only bandwidth extension; not suitable for music. |

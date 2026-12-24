@@ -58,10 +58,14 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .models
-          key: models-deepfilternet3-c94d91f7
+          key: models-c94d91f7-93ba7719-c68bd80f
       - name: Download & verify DeepFilterNet3 (SHA-256 pinned)
         working-directory: worker
-        run: python -m resona_worker --models-dir "${{ env.RESONA_MODELS_DIR }}" models install deepfilternet3
+        shell: bash
+        run: |
+          for model in deepfilternet3 spleeter-2stems apollo; do
+            python -m resona_worker --models-dir "$RESONA_MODELS_DIR" models install "$model"
+          done
       - name: Tests (incl. regression against the official DeepFilterNet output)
         working-directory: worker
         run: python -m pytest -q

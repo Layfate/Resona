@@ -39,6 +39,7 @@ const settings: Record<string, unknown> = {
   filenameSuffix: "_resona",
   overwrite: false,
   loudnessMatchedAb: true,
+  checkUpdates: false,
   pythonPath: null,
   ffmpegPath: null,
 };
@@ -55,6 +56,7 @@ const model = {
   paper: "Schröter et al., Interspeech 2023",
   url: "https://github.com/Rikorose/DeepFilterNet/raw/84d57ec2c08fe08e68a13fb32a58cd7092060a0f/models/DeepFilterNet3_onnx.tar.gz",
   sha256: "c94d91f70911001c946e0fabb4aa9adc37045f45a03b56008cb0c8244cb63616",
+  files: {},
   size: 7983136,
   sample_rate: 48000,
   description:
@@ -67,8 +69,24 @@ const model = {
   path: "C:\\Users\\you\\AppData\\Roaming\\io.github.resona\\models\\deepfilternet3",
 };
 
+const optional = {
+  ...model,
+  id: "apollo",
+  name: "Apollo",
+  version: "2024-09-06",
+  tasks: ["bandwidth"],
+  license: "CC BY-SA 4.0",
+  source: "https://github.com/JusperLee/Apollo",
+  size: 66541845,
+  sample_rate: 44100,
+  description: "Rebuilds music damaged by strong lossy compression, such as low-bitrate MP3.",
+  limitations: "Only used when the audio is cut off below 17 kHz.",
+  experimental: true,
+  installed: false,
+};
+
 const engineInfo = {
-  version: "0.2.1",
+  version: "0.4.5",
   protocol: 1,
   python: "3.12.10",
   executable: "C:\\Users\\you\\AppData\\Roaming\\io.github.resona\\engine\\venv\\Scripts\\python.exe",
@@ -83,7 +101,7 @@ const engineInfo = {
   },
   ffmpeg: { path: null, version: null } as { path: string | null; version: string | null },
   formats: {},
-  models: [model],
+  models: [model, optional],
   modelsDir: "C:\\Users\\you\\AppData\\Roaming\\io.github.resona\\models",
 };
 
@@ -129,12 +147,12 @@ export function installMocks() {
       switch (cmd) {
         case "app_info":
           return {
-            version: "0.2.1",
+            version: "0.4.5",
             platform: "windows",
             arch: "x86_64",
             paths: { appData: "", config: "", cache: "", logs: "", models: "", engine: "", previews: "", worker: "" },
             python: { path: engineInfo.executable, source: "engine" },
-            engine: { variant: "cpu", uvVersion: "0.12.19", pythonVersion: "3.12", installedAt: "", appVersion: "0.2.1" },
+            engine: { variant: "cpu", uvVersion: "0.12.19", pythonVersion: "3.12", installedAt: "", appVersion: "0.4.5" },
             engineInstalling: false,
             nvidiaGpu: true,
             variants: ["cpu", "cuda", "directml"],
@@ -170,7 +188,7 @@ export function installMocks() {
           return [job("queued", 0, "queued")];
         }
         case "model_action":
-          return { models: [model], model };
+          return { models: engineInfo.models, model };
         default:
           return null;
       }
