@@ -135,11 +135,12 @@ def main(out: Path, models: str) -> None:
     for name, audio, subtype, preset, state in items:
         path = out / name
         sf.write(path, audio.T.astype(np.float32), SR, **({"subtype": subtype} if subtype else {}))
-        entry = {"file": name, "preset": preset, "state": state, "analysis": run(models, "analyze", str(path)), "result": None}
+        entry = {"file": name, "preset": preset, "state": state, "analysis": run(models, "analyze", str(path)), "result": None, "spectrogram": None}
         if state == "done":
             target = out / f"{path.stem}_resona.flac"
             job = {"input": str(path), "output": str(target), "format": "flac", "preset": preset}
             entry["result"] = run(models, "process", "--job", "-", stdin=json.dumps(job)) | {"output": f"/__demo/{target.name}"}
+            entry["spectrogram"] = run(models, "spectrogram", str(path), str(target))
         entry["analysis"]["info"]["path"] = f"/__demo/{name}"
         library.append(entry)
         a, r = entry["analysis"], entry["result"]

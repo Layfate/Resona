@@ -19,7 +19,7 @@ What Resona does today, how fast it is, and where it falls short. Each feature i
 | **Tags and cover art** | ✅ Working | Copied to every export format. Reads ID3v2, Vorbis comments, RIFF INFO and MP4 tags; others through FFmpeg. ReplayGain and encoder fields are dropped because they no longer fit the new file. |
 | **Presets** | ✅ Working | Music, Vocals, Restoration and Custom. Save your own, and export or import them as files. |
 | **Saved queue** | ✅ Working | The file list, results and settings return after a restart. Files that were being processed can be resumed. |
-| **Automatic updates** | 🧪 Not used by a release yet | Checks GitHub at start (can be turned off), verifies the update's signature and installs it when you confirm. |
+| **Automatic updates** | 🧪 New in 0.4.5 | Finding updates is tested with the published release; installing one can only be tried with the next version. Checks GitHub at start (can be turned off), verifies the update's signature and installs it when you confirm. |
 | **Batch processing** | ✅ Working | Queue any number of files or folders, with per-file progress and cancel/cancel-all. Cancelling kills the worker immediately and removes partial files. |
 | **Export** | ✅ Working | WAV, FLAC, AIFF (16/24/32-bit, TPDF-dithered 16-bit), MP3, Ogg Vorbis and Opus with no extra tools (all tested). |
 | **FFmpeg formats** | 🧪 Implemented, CI-tested only | AAC/ALAC (`.m4a`) export, exact-bitrate LAME MP3, and decoding of M4A/WMA/etc. through an FFmpeg you install. These paths run in Linux CI; they were not run on the Windows development machine. |

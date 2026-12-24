@@ -113,6 +113,7 @@ interface LibraryEntry {
   state: "done" | "running" | "queued" | "idle";
   analysis: unknown;
   result: { output: string } | null;
+  spectrogram: unknown;
 }
 let library: LibraryEntry[] = [];
 const entryFor = (path: unknown) => library.find((e) => `/__demo/${e.file}` === path);
@@ -177,6 +178,8 @@ export function installMocks() {
         case "analyze_file":
           await new Promise((r) => setTimeout(r, 150));
           return entryFor(a.path)?.analysis ?? analysis;
+        case "spectrogram":
+          return entryFor((a.paths as string[])[0])?.spectrogram ?? null;
         case "playback_path":
           return { path: a.path, bytes: 0 };
         case "enqueue_jobs": {
