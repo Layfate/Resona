@@ -11,10 +11,12 @@ import {
   RotateCcw,
   Scale,
   SkipBack,
+  Timer,
   Square,
   TriangleAlert,
   Volume2,
   Wand2,
+  X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, errorMessage, fileUrl } from "../lib/api";
@@ -22,7 +24,8 @@ import { abGains, formatBytes, formatDb, formatHz, formatTime, STAGE_LABELS } fr
 import { ABPlayer, type Side } from "../lib/player";
 import { mix, useThemeColors } from "../lib/useThemeColors";
 import type { Analysis, Job, JobResult } from "../lib/types";
-import { jobForFile, useStore, type FileItem } from "../store";
+import { PREVIEW_SECONDS, jobForFile, useStore, type FileItem } from "../store";
+import { Spectrogram } from "./Spectrogram";
 import { SpectrumChart } from "./SpectrumChart";
 import { hasAnyStage, presetName } from "../lib/presets";
 import { Badge, Button, IconButton, Kbd, ProgressBar, Segmented, Switch, cx } from "./ui";
@@ -56,11 +59,13 @@ function Diagnosis({ analysis }: { analysis: Analysis }) {
   items.push(
     c.isClipped
       ? { tone: "warn", text: "Clipping detected", detail: `${(c.clippedFraction * 100).toFixed(2)}% of samples in ${c.runs} runs` }
-      : {
-          tone: "ok",
-          text: "No hard clipping detected",
-          detail: "Clipping that was later lossy-encoded (e.g. MP3) cannot be detected reliably",
-        },
+      : c.isSoftened
+        ? {
+            tone: "warn",
+            text: "Clipping hidden by compression",
+            detail: "Peaks look cut off, although lossy encoding (e.g. MP3) blurred them",
+          }
+        : { tone: "ok", text: "No clipping detected", detail: "Peaks have a natural shape" },
   );
   const bw = analysis.bandwidth;
   items.push(
@@ -115,7 +120,12 @@ function ResultSummary({ result }: { result: JobResult }) {
     .map(([k]) => k);
   const skipped = Object.entries(result.details)
     .filter(([, v]) => typeof v?.skipped === "string")
-    .map(([k, v]) => `${k}: ${v.skipped as string}`);
+    .map(([k, v]) => `${k}: ${v.skipped as string}`)
+    .concat(Object.entries(result.details).flatMap(([k, v]) => (typeof v?.note === "string" ? [`${k}: ${v.note}`] : [])));
+  const isAi = (s: string) =>
+    s === "vocal" ||
+    (s === "denoise" && result.stages.denoise.engine === "dfn") ||
+    (s === "bandwidth" && result.stages.bandwidth.engine === "apollo");
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-3">
@@ -129,7 +139,7 @@ function ResultSummary({ result }: { result: JobResult }) {
       </div>
       <div className="flex flex-wrap gap-1.5">
         {used.map((s) => (
-          <Badge key={s} tone={s === "vocal" || (s === "denoise" && result.stages.denoise.engine === "dfn") ? "ai" : "dsp"}>
+          <Badge key={s} tone={isAi(s) ? "ai" : "dsp"}>
             {s}
           </Badge>
         ))}
@@ -222,7 +232,7 @@ function EnhancedLane({ file, job, loadingB }: { file: FileItem; job?: Job; load
   }
   return (
     <div className={cx(box, "border-line text-ink-3")}>
-      <span>{job?.status === "cancelled" ? "Cancelled." : "Not enhanced yet."}</span>
+      <span>{job?.status === "cancelled" ? "Cancelled." : job?.status === "interrupted" ? "Interrupted when Resona closed." : "Not enhanced yet."}</span>
       <Button size="sm" disabled={!canEnhance || !file.analysis} onClick={() => void enhance([file.id])}>
         <Wand2 size={14} /> Enhance with {presetName(preset)}
       </Button>
@@ -243,13 +253,49 @@ async function loadSide(player: ABPlayer, side: Side, path: string, duration?: n
   }
 }
 
-export function ComparePanel({ file }: { file: FileItem }) {
+/** Render a short section with the current settings, starting at the playhead. */
+function PreviewControl({ file, start }: { file: FileItem; start: () => number }) {
+  const previewing = useStore((s) => s.previewing);
+  const canPreview = useStore((s) => !!s.engineInfo && hasAnyStage(s.stages));
+  const preview = useStore((s) => s.preview);
+  if (previewing?.fileId === file.id) {
+    return (
+      <span className="flex items-center gap-2 text-xs text-ink-2" role="status">
+        <LoaderCircle size={14} className="animate-spin text-brand" />
+        <span className="tabular">Preview {Math.round(previewing.progress * 100)}%</span>
+        <IconButton label="Cancel preview" className="h-7 w-7" onClick={() => void api.cancelPreview()}>
+          <Square size={12} />
+        </IconButton>
+      </span>
+    );
+  }
+  return (
+    <Button
+      size="sm"
+      disabled={!canPreview || !!previewing || !file.analysis}
+      title={`Hear the current settings on ${PREVIEW_SECONDS} seconds from the playhead, without processing the whole file`}
+      onClick={() => void preview(file.id, start())}
+    >
+      <Timer size={14} /> Preview {PREVIEW_SECONDS} s
+    </Button>
+  );
+}
+
+/**
+ * Compares the original with the enhanced file, or with a section `preview`.
+ * Mounted again (by its key) whenever the preview changes, so each mount shows one pair of files.
+ */
+export function ComparePanel({ file, preview }: { file: FileItem; preview?: JobResult }) {
   const jobs = useStore((s) => s.jobs);
   const settings = useStore((s) => s.settings);
   const updateSettings = useStore((s) => s.updateSettings);
   const toast = useStore((s) => s.toast);
   const job = jobForFile(file, jobs);
-  const result = job?.status === "done" ? job.result : null;
+  const closePreview = useStore((s) => s.closePreview);
+  const section = preview?.section ?? null;
+  const result = preview ?? (job?.status === "done" ? job.result : null);
+  const originalPath = section?.original ?? file.path;
+  const [chart, setChart] = useState<"average" | "time">("average");
   const analysis = file.analysis;
 
   const colors = useThemeColors({ original: "--series-original", enhanced: "--series-enhanced", idle: "--wave-idle", panel: "--panel" });
@@ -289,7 +335,7 @@ export function ComparePanel({ file }: { file: FileItem }) {
     };
   }, [getPlayer, showTime]);
 
-  const duration = analysis?.info.duration ?? result?.durationIn ?? 0;
+  const duration = section?.duration ?? analysis?.info.duration ?? result?.durationIn ?? 0;
 
   // Load the original (this component is keyed by file, so this runs once per file).
   useEffect(() => {
@@ -297,7 +343,7 @@ export function ComparePanel({ file }: { file: FileItem }) {
     let cancelled = false;
     (async () => {
       try {
-        await loadSide(p, "a", file.path, analysis?.info.duration);
+        await loadSide(p, "a", originalPath, section?.duration ?? analysis?.info.duration);
         if (!cancelled) setAState("ready");
       } catch (e) {
         if (!cancelled) {
@@ -310,7 +356,7 @@ export function ComparePanel({ file }: { file: FileItem }) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file.path]);
+  }, [originalPath]);
 
   // Load the enhanced output once the job finishes.
   const outputPath = result?.output;
@@ -434,7 +480,7 @@ export function ComparePanel({ file }: { file: FileItem }) {
     {
       side: "a" as const,
       label: "Original",
-      peaks: analysis?.peaks,
+      peaks: section?.inputPeaks ?? analysis?.peaks,
       color: colors.original,
       ready: loaded.a,
       sub: analysis ? formatDb(result?.inputLufs ?? analysis.loudnessLufs, "LUFS") : "",
@@ -478,12 +524,24 @@ export function ComparePanel({ file }: { file: FileItem }) {
             ) : null}
           </div>
         </div>
-        {result && (
+        {result && !section && (
           <Button size="sm" onClick={() => void revealItemInDir(result.output).catch(() => undefined)}>
             <FolderOpen size={14} /> Show file
           </Button>
         )}
       </div>
+
+      {section && (
+        <div className="flex items-center gap-2.5 rounded-lg border border-accent/60 bg-accent-soft py-1.5 pl-3.5 pr-1.5 text-[13px]" role="status">
+          <Timer size={15} className="shrink-0 text-brand" aria-hidden />
+          <span className="tabular min-w-0 flex-1 text-ink">
+            Preview of {formatTime(section.start)}–{formatTime(section.start + section.duration)}. Nothing has been exported.
+          </span>
+          <Button size="sm" variant="ghost" onClick={() => closePreview(file.id)}>
+            <X size={14} /> Back to the full file
+          </Button>
+        </div>
+      )}
 
       {/* Waveforms + transport */}
       <section className="panel overflow-hidden" aria-label="A/B comparison">
@@ -583,6 +641,9 @@ export function ComparePanel({ file }: { file: FileItem }) {
             Match loudness
             {levelOffset && <span className="tabular text-[11px] text-ink-3">({levelOffset})</span>}
           </label>
+          {(section || duration > PREVIEW_SECONDS + 5) && (
+            <PreviewControl file={file} start={() => section?.start ?? getPlayer().currentTime} />
+          )}
           <div className="ml-auto flex items-center gap-2">
             <Volume2 size={15} className="text-ink-3" aria-hidden />
             <input
@@ -608,7 +669,7 @@ export function ComparePanel({ file }: { file: FileItem }) {
             <div className="text-[13px] text-ink-3">{file.analyzing ? "Analysing the recording…" : "No analysis yet."}</div>
           )}
         </Card>
-        <Card title={result ? "Result" : "Before you enhance"}>
+        <Card title={section ? "Preview result" : result ? "Result" : "Before you enhance"}>
           {result ? (
             <ResultSummary result={result} />
           ) : (
@@ -622,8 +683,30 @@ export function ComparePanel({ file }: { file: FileItem }) {
       </div>
 
       {analysis && (
-        <Card title="Average spectrum">
-          <SpectrumChart original={result?.inputSpectrum ?? analysis.spectrum} enhanced={result?.outputSpectrum} />
+        <Card
+          title={chart === "average" ? "Average spectrum" : "Spectrogram"}
+          aside={
+            <Segmented
+              label="Spectrum view"
+              size="sm"
+              value={chart}
+              onChange={setChart}
+              options={[
+                { value: "average", label: "Average" },
+                { value: "time", label: "Over time" },
+              ]}
+            />
+          }
+        >
+          {chart === "average" ? (
+            <SpectrumChart original={result?.inputSpectrum ?? analysis.spectrum} enhanced={result?.outputSpectrum} />
+          ) : (
+            <Spectrogram
+              original={originalPath}
+              enhanced={result?.output}
+              offsetDb={(result?.outputLufs ?? 0) - (result?.inputLufs ?? 0)}
+            />
+          )}
         </Card>
       )}
     </div>

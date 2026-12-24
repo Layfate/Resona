@@ -31,6 +31,8 @@ pub struct Settings {
     pub overwrite: bool,
     /// Compare A/B with the original gain-matched to the output.
     pub loudness_matched_ab: bool,
+    /// Ask GitHub for a newer release when the app starts.
+    pub check_updates: bool,
     /// Optional interpreter override (advanced; skips the managed engine).
     pub python_path: Option<String>,
     pub ffmpeg_path: Option<String>,
@@ -55,6 +57,7 @@ impl Default for Settings {
             filename_suffix: "_resona".into(),
             overwrite: false,
             loudness_matched_ab: true,
+            check_updates: true,
             python_path: None,
             ffmpeg_path: None,
         }
@@ -76,12 +79,7 @@ impl Settings {
     }
 
     pub fn save(&self, dir: &Path) -> AppResult<()> {
-        std::fs::create_dir_all(dir)?;
-        let path = dir.join("settings.json");
-        let tmp = dir.join("settings.json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
-        std::fs::rename(tmp, path)?;
-        Ok(())
+        crate::storage::write_json(&dir.join("settings.json"), self)
     }
 
     /// Clamp values coming from disk or the UI into safe ranges.

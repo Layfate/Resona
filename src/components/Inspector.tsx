@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { PRESETS, PRESET_ORDER, hasAnyStage, presetName } from "../lib/presets";
 import type { ExportFormat, PresetId } from "../lib/types";
 import { jobForFile, useStore } from "../store";
+import { PresetManager } from "./PresetManager";
 import { Badge, Button, SectionHeading, Segmented, Select, Slider, Switch, cx } from "./ui";
 
 const PRESET_ICONS: Record<PresetId, ReactNode> = {
@@ -79,6 +80,8 @@ export function Inspector() {
   const jobs = useStore((s) => s.jobs);
   const enhance = useStore((s) => s.enhance);
   const openSettings = useStore((s) => s.openSettings);
+  const userPreset = useStore((s) => s.userPresets.find((p) => p.id === s.userPresetId));
+  const hasGpu = engineInfo?.devices.onnxDevices.some((d) => d !== "cpu" && d !== "auto") ?? false;
 
   const hasFfmpeg = !!engineInfo?.ffmpeg.path;
   const selected = files.find((f) => f.id === selectedId);
@@ -86,7 +89,7 @@ export function Inspector() {
   const selectedBusy = !!selectedJob && (selectedJob.status === "queued" || selectedJob.status === "running");
   const pending = files.filter((f) => {
     const j = jobForFile(f, jobs);
-    return !j || j.status === "failed" || j.status === "cancelled";
+    return !j || j.status === "failed" || j.status === "cancelled" || j.status === "interrupted";
   });
   const format = FORMATS.find((f) => f.value === settings?.format) ?? FORMATS[0];
   const anyStage = hasAnyStage(stages);
@@ -109,7 +112,7 @@ export function Inspector() {
   return (
     <aside className="flex h-full w-[296px] shrink-0 flex-col border-l border-line bg-elev xl:w-[328px]" aria-label="Processing">
       <div className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
-        <Section title="Preset" aside={preset === "custom" ? <Badge>Edited</Badge> : null}>
+        <Section title="Preset" aside={preset === "custom" && !userPreset ? <Badge>Edited</Badge> : null}>
           <div role="radiogroup" aria-label="Preset" className="grid grid-cols-2 gap-1.5">
             {PRESET_ORDER.map((id) => {
               const active = preset === id;
@@ -133,8 +136,11 @@ export function Inspector() {
               );
             })}
           </div>
+          <PresetManager />
           <p className="mt-2.5 text-[12px] leading-relaxed text-ink-3">
-            {preset === "custom"
+            {userPreset
+              ? `Your saved preset “${userPreset.name}”.`
+              : preset === "custom"
               ? "Your own combination of stages. Pick a preset to start over from its defaults."
               : PRESETS[preset].tagline}
           </p>
@@ -145,7 +151,7 @@ export function Inspector() {
             <Stage
               title="Repair clipping"
               kind="DSP"
-              hint="Rebuilds flattened peaks with AR interpolation. Skipped automatically when no clipping is found."
+              hint="Rebuilds flattened peaks with AR interpolation, also where MP3 compression hid the clipping. Skipped when none is found."
               enabled={stages.declip.enabled}
               onToggle={(v) => updateStage("declip", { enabled: v })}
             />
@@ -183,10 +189,24 @@ export function Inspector() {
             <Stage
               title="Vocal clarity"
               kind="AI"
-              hint="Isolates the centre vocal with DeepFilterNet3 and lifts it — instruments are never removed."
+              hint={
+                stages.vocal.engine === "stems"
+                  ? "Separates the vocals of a song with Spleeter and lifts them — instruments are never removed. Experimental."
+                  : "Isolates the centre vocal with DeepFilterNet3 and lifts it — instruments are never removed."
+              }
               enabled={stages.vocal.enabled}
               onToggle={(v) => updateStage("vocal", { enabled: v })}
             >
+              <Segmented
+                label="Vocal clarity engine"
+                size="sm"
+                value={stages.vocal.engine}
+                onChange={(v) => updateStage("vocal", { engine: v })}
+                options={[
+                  { value: "dfn", label: "Centre voice", title: "DeepFilterNet3: speech and centred vocals" },
+                  { value: "stems", label: "Song · Spleeter", title: "Vocal separation trained on music (39 MB download)" },
+                ]}
+              />
               <Slider
                 label="Vocal lift"
                 min={0.5}
@@ -199,11 +219,25 @@ export function Inspector() {
             </Stage>
             <Stage
               title="Bandwidth extension"
-              kind="DSP"
-              hint="Detects codec/low-rate cut-offs and synthesises the missing top octave. Estimates, not recovered data."
+              kind={stages.bandwidth.engine === "apollo" ? "AI" : "DSP"}
+              hint={
+                stages.bandwidth.engine === "apollo"
+                  ? `Rebuilds heavily compressed music (cut off below 17 kHz); better files are left alone. Experimental.${hasGpu ? "" : " Takes about twice the song’s length on this computer."}`
+                  : "Detects codec/low-rate cut-offs and synthesises the missing top octave. Estimates, not recovered data."
+              }
               enabled={stages.bandwidth.enabled}
               onToggle={(v) => updateStage("bandwidth", { enabled: v })}
             >
+              <Segmented
+                label="Bandwidth extension engine"
+                size="sm"
+                value={stages.bandwidth.engine}
+                onChange={(v) => updateStage("bandwidth", { engine: v })}
+                options={[
+                  { value: "dsp", label: "Fast", title: "Spectral band replication (DSP)" },
+                  { value: "apollo", label: "AI · Apollo", title: "Neural restoration of lossy music (67 MB download)" },
+                ]}
+              />
               <Slider
                 label="Intensity"
                 min={0.1}

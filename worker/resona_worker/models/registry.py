@@ -168,7 +168,7 @@ def status(models_root: str | os.PathLike, spec: ModelSpec, deep: bool = False) 
         verified = all(sha256_file(d / Path(m).name) == digest for m, digest in spec.files.items())
     info = asdict(spec)
     info["tasks"] = list(spec.tasks)
-    info.pop("files")
+    info["files"] = {Path(name).name: digest for name, digest in spec.files.items()}
     info.update({"installed": installed, "verified": verified, "path": str(d)})
     return info
 

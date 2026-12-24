@@ -10,12 +10,15 @@ mod error;
 mod jobs;
 mod paths;
 mod settings;
+mod storage;
+mod updates;
 mod worker;
 
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use serde_json::Value;
 use tauri::{Manager, Runtime};
+use tokio::sync::Notify;
 
 pub struct AppState {
     pub paths: paths::Paths,
@@ -24,6 +27,8 @@ pub struct AppState {
     pub installer: engine::EngineInstaller,
     pub info_cache: Mutex<Option<Value>>,
     pub nvidia: OnceLock<bool>,
+    /// Cancels the section preview that is being rendered.
+    pub preview: Mutex<Option<Arc<Notify>>>,
 }
 
 /// Create application state and start the job scheduler.
@@ -38,6 +43,9 @@ fn setup<R: Runtime>(handle: &tauri::AppHandle<R>) -> Result<(), Box<dyn std::er
     log::info!("Worker package: {}", paths.worker.display());
     let jobs = Arc::new(jobs::JobManager::default());
     jobs.set_concurrency(settings.concurrency as usize);
+    jobs.restore(paths.app_data.join("queue.json"));
+    commands::clean_caches(&paths);
+    handle.manage(updates::PendingUpdate::default());
     handle.manage(AppState {
         paths,
         settings: RwLock::new(settings),
@@ -45,6 +53,7 @@ fn setup<R: Runtime>(handle: &tauri::AppHandle<R>) -> Result<(), Box<dyn std::er
         installer: engine::EngineInstaller::default(),
         info_cache: Mutex::new(None),
         nvidia: OnceLock::new(),
+        preview: Mutex::new(None),
     });
     let provider_handle = handle.clone();
     let provider: jobs::EnvProvider = Arc::new(move || {
@@ -59,6 +68,13 @@ fn setup<R: Runtime>(handle: &tauri::AppHandle<R>) -> Result<(), Box<dyn std::er
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // First, so a second copy exits before it touches the saved queue.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
@@ -69,6 +85,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| setup(app.handle()))
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
@@ -84,12 +101,22 @@ pub fn run() {
             commands::allow_files,
             commands::expand_audio_paths,
             commands::default_output_dir,
+            commands::load_state,
+            commands::save_state,
+            commands::export_preset,
+            commands::import_preset,
+            commands::preview_section,
+            commands::cancel_preview,
+            commands::spectrogram,
             commands::enqueue_jobs,
+            commands::resume_jobs,
             commands::list_jobs,
             commands::cancel_job,
             commands::cancel_all_jobs,
             commands::clear_jobs,
             commands::run_benchmark,
+            updates::check_update,
+            updates::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Resona");

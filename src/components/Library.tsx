@@ -1,6 +1,7 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   CircleCheck,
+  CirclePause,
   CircleSlash,
   CircleX,
   FileAudio,
@@ -9,6 +10,7 @@ import {
   FolderPlus,
   ListX,
   LoaderCircle,
+  RotateCcw,
   Settings,
   Square,
   Trash2,
@@ -28,6 +30,7 @@ function StatusIcon({ job, selected }: { job?: Job; selected: boolean }) {
   if (job?.status === "done") return <CircleCheck size={16} className="text-ok" aria-label="Enhanced" />;
   if (job?.status === "failed") return <CircleX size={16} className="text-danger" aria-label="Failed" />;
   if (job?.status === "cancelled") return <CircleSlash size={16} className="text-ink-3" aria-label="Cancelled" />;
+  if (job?.status === "interrupted") return <CirclePause size={16} className="text-warn" aria-label="Interrupted" />;
   if (job?.status === "running" || job?.status === "queued")
     return <LoaderCircle size={16} className="animate-spin text-brand" aria-label="Processing" />;
   return <FileAudio size={16} className={selected ? "text-brand" : "text-ink-3"} aria-hidden />;
@@ -36,6 +39,7 @@ function StatusIcon({ job, selected }: { job?: Job; selected: boolean }) {
 function subline(f: FileItem, job?: Job): string {
   if (job?.status === "failed") return job.error?.message ?? "Failed";
   if (job?.status === "cancelled") return "Cancelled";
+  if (job?.status === "interrupted") return "Interrupted when Resona closed";
   if (job?.status === "done") return "Enhanced";
   if (f.analysis) {
     const i = f.analysis.info;
@@ -143,6 +147,9 @@ export function Library() {
   const addFiles = useStore((s) => s.addFiles);
   const openSettings = useStore((s) => s.openSettings);
   const appInfo = useStore((s) => s.appInfo);
+  const resumeJobs = useStore((s) => s.resumeJobs);
+  const engineReady = useStore((s) => !!s.engineInfo);
+  const interrupted = files.filter((f) => jobForFile(f, jobs)?.status === "interrupted").length;
   const exts = appInfo?.audioExtensions ?? [];
 
   const active = files.filter((f) => {
@@ -168,7 +175,7 @@ export function Library() {
         <Logo size={32} className="rounded-[10px]" />
         <div className="min-w-0 flex-1 leading-tight">
           <div className="text-[15px] font-semibold tracking-tight">Resona</div>
-          <div className="text-[11px] text-ink-3">v{appInfo?.version ?? "0.2.1"}</div>
+          <div className="text-[11px] text-ink-3">v{appInfo?.version ?? "0.4.5"}</div>
         </div>
         <IconButton label="Settings" onClick={() => openSettings("general")}>
           <Settings size={17} />
@@ -222,6 +229,15 @@ export function Library() {
         </div>
       )}
 
+      {interrupted > 0 && (
+        <div className="flex items-center gap-2 border-t border-line px-4 py-2.5 text-[12px]">
+          <CirclePause size={14} className="shrink-0 text-warn" aria-hidden />
+          <span className="tabular min-w-0 text-ink-2">{interrupted} interrupted</span>
+          <Button size="sm" variant="ghost" className="ml-auto h-7 px-2" disabled={!engineReady} onClick={() => void resumeJobs()}>
+            <RotateCcw size={12} /> Resume
+          </Button>
+        </div>
+      )}
       {active > 0 && (
         <div className="flex items-center gap-2 border-t border-line px-4 py-2.5 text-[12px]">
           <LoaderCircle size={14} className="animate-spin text-brand" />

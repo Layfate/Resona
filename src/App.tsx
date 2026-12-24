@@ -50,6 +50,7 @@ export default function App() {
   }, [addFiles]);
 
   const selected = files.find((f) => f.id === selectedId);
+  const preview = useStore((s) => (s.selectedId ? s.previews[s.selectedId] : undefined));
 
   if (!ready) {
     return (
@@ -65,7 +66,7 @@ export default function App() {
         <Library />
         <main className="relative flex min-w-0 flex-1 flex-col" aria-label="Workspace">
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {selected ? <ComparePanel key={selected.id} file={selected} /> : <DropZone dragging={dragging} />}
+            {selected ? <ComparePanel key={`${selected.id}|${preview?.output ?? ""}`} file={selected} preview={preview} /> : <DropZone dragging={dragging} />}
           </div>
           {dragging && files.length > 0 && (
             <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-accent bg-accent-soft">

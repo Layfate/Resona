@@ -94,6 +94,9 @@ function General({ s, set }: { s: Settings; set: (p: Partial<Settings>) => void 
       <Field label="Overwrite existing outputs" hint="Off: a numbered name is used instead. The input file is never overwritten.">
         <Switch checked={s.overwrite} onChange={(v) => set({ overwrite: v })} label="Overwrite existing outputs" />
       </Field>
+      <Field label="Check for updates at start" hint="Asks GitHub whether a newer version exists. Nothing is installed without your confirmation.">
+        <Switch checked={s.checkUpdates} onChange={(v) => set({ checkUpdates: v })} label="Check for updates at start" />
+      </Field>
     </div>
   );
 }
@@ -337,9 +340,11 @@ function ModelRow({ m }: { m: ModelInfo }) {
         </button>
         <span className="selectable">{m.paper}</span>
       </div>
-      <div className="selectable mt-2 truncate font-mono text-[10.5px] text-ink-3" title={m.sha256}>
-        sha256 {m.sha256}
-      </div>
+      {(m.sha256 ? [m.sha256] : Object.values(m.files)).map((hash) => (
+        <div key={hash} className="selectable mt-2 truncate font-mono text-[10.5px] text-ink-3" title={hash}>
+          sha256 {hash}
+        </div>
+      ))}
     </div>
   );
 }
@@ -350,17 +355,44 @@ function Models() {
   return (
     <div className="space-y-3">
       <p className="text-[13px] leading-relaxed text-ink-3">
-        Models are downloaded from pinned, immutable URLs and verified with SHA-256 before use. They are stored in{" "}
+        Optional models are downloaded when a stage first needs them. They come from pinned, immutable URLs and are verified with SHA-256 before use. Stored in{" "}
         <span className="selectable text-ink-2">{engineInfo.modelsDir}</span>.
       </p>
       {engineInfo.models.map((m) => (
         <ModelRow key={m.id} m={m} />
       ))}
-      <div className="rounded-xl border border-dashed border-line p-4 text-xs leading-relaxed text-ink-3">
-        <div className="mb-1 font-semibold text-ink-2">Planned</div>
-        Neural music super-resolution (e.g. AudioSR, Apollo) and stem-aware vocal enhancement (Demucs) are on the roadmap as
-        optional PyTorch-based models. They are not part of this release.
+    </div>
+  );
+}
+
+function Updates() {
+  const { update, updating, checkUpdate, installUpdate } = useStore();
+  const [checking, setChecking] = useState(false);
+  if (!update) {
+    return (
+      <Button
+        size="sm"
+        disabled={checking}
+        onClick={async () => {
+          setChecking(true);
+          await checkUpdate(true);
+          setChecking(false);
+        }}
+      >
+        <RefreshCw size={13} className={cx(checking && "animate-spin")} /> Check for updates
+      </Button>
+    );
+  }
+  return (
+    <div className="w-full rounded-xl border border-accent/60 bg-accent-soft p-4">
+      <div className="flex items-center gap-3">
+        <div className="font-semibold text-ink">Resona {update.version} is available</div>
+        <Button size="sm" variant="primary" className="ml-auto" disabled={!!updating} onClick={() => void installUpdate()}>
+          {updating ? <LoaderCircle size={13} className="animate-spin" /> : <Download size={13} />} Install and restart
+        </Button>
       </div>
+      {updating && <ProgressBar value={updating.progress ?? 0} indeterminate={updating.progress === null} className="mt-3" />}
+      {update.notes && <p className="selectable mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-xs">{update.notes}</p>}
     </div>
   );
 }
@@ -379,11 +411,13 @@ function About() {
         <div className="mb-1 font-semibold text-ink">Honest limits</div>
         <ul className="list-disc space-y-1 pl-5 text-xs">
           <li>No tool can recover information that lossy compression or clipping destroyed; Resona estimates plausible content.</li>
-          <li>Bandwidth extension is DSP-based (spectral band replication), not a neural super-resolution model.</li>
+          <li>Bandwidth extension and Apollo invent plausible treble. They cannot bring back what the encoder removed.</li>
+          <li>Vocal separation is not perfect, so Resona only uses it to raise the voice inside the mix.</li>
           <li>DeepFilterNet3 is trained on speech: use it for vocals/speech, or the music-safe denoiser for full mixes.</li>
         </ul>
       </div>
       <div className="flex flex-wrap gap-2">
+        <Updates />
         <Button size="sm" onClick={() => appInfo && void revealItemInDir(appInfo.paths.logs).catch(() => undefined)}>
           Open logs
         </Button>

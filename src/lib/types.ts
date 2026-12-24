@@ -5,6 +5,8 @@ export type Theme = string;
 export type LoudnessMode = "match" | "normalize" | "off";
 export type PresetId = "music" | "vocals" | "restoration" | "custom";
 export type DenoiseEngine = "spectral" | "dfn";
+export type VocalEngine = "dfn" | "stems";
+export type BandwidthEngine = "dsp" | "apollo";
 export type ExportFormat = "flac" | "wav" | "aiff" | "mp3" | "ogg" | "opus" | "m4a" | "alac";
 
 export interface Settings {
@@ -24,6 +26,7 @@ export interface Settings {
   filenameSuffix: string;
   overwrite: boolean;
   loudnessMatchedAb: boolean;
+  checkUpdates: boolean;
   pythonPath: string | null;
   ffmpegPath: string | null;
 }
@@ -31,8 +34,40 @@ export interface Settings {
 export interface Stages {
   declip: { enabled: boolean };
   denoise: { enabled: boolean; engine: DenoiseEngine; strength: number };
-  vocal: { enabled: boolean; amountDb: number };
-  bandwidth: { enabled: boolean; strength: number };
+  vocal: { enabled: boolean; engine: VocalEngine; amountDb: number };
+  bandwidth: { enabled: boolean; engine: BandwidthEngine; strength: number };
+}
+
+/** A combination of stages the user saved under a name. */
+export interface UserPreset {
+  id: string;
+  name: string;
+  stages: Stages;
+}
+
+/** What is restored when the app starts again. */
+export interface Session {
+  files: Array<{ path: string; jobId?: string }>;
+  selected: string | null;
+  preset: PresetId;
+  userPresetId: string | null;
+  stages: Stages;
+}
+
+export interface UpdateInfo {
+  version: string;
+  notes: string | null;
+}
+
+/** `images` holds base64 `uint8[rows][columns]`, lowest frequency first; 0 = floorDb, 255 = topDb. */
+export interface SpectrogramData {
+  columns: number;
+  rows: number;
+  maxHz: number;
+  duration: number;
+  floorDb: number;
+  topDb: number;
+  images: string[];
 }
 
 export interface Paths {
@@ -79,7 +114,9 @@ export interface ModelInfo {
   source: string;
   paper: string;
   url: string;
+  /** Empty when the model consists of separate files, which are listed in `files`. */
   sha256: string;
+  files: Record<string, string>;
   size: number;
   sample_rate: number;
   description: string;
@@ -116,7 +153,7 @@ export interface Spectrum {
 }
 
 export interface Analysis {
-  clipping: { clippedFraction: number; runs: number; isClipped: boolean; longestRun: number };
+  clipping: { clippedFraction: number; runs: number; isClipped: boolean; isSoftened: boolean; longestRun: number };
   bandwidth: { cutoffHz: number; nyquistHz: number; bandLimited: boolean; dropDb: number };
   loudnessLufs: number | null;
   truePeakDbtp: number | null;
@@ -156,6 +193,8 @@ export interface JobResult {
   inputSpectrum: Spectrum;
   outputSpectrum: Spectrum;
   outputPeaks: number[];
+  /** Set when only a section was rendered as a preview. */
+  section: { start: number; duration: number; original: string; inputPeaks: number[] } | null;
   stages: Stages;
   details: Record<string, Record<string, unknown>>;
   device: string;
@@ -165,7 +204,7 @@ export interface JobResult {
   warnings: string[];
 }
 
-export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled";
+export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled" | "interrupted";
 
 export interface Job {
   id: string;

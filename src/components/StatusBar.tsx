@@ -1,5 +1,5 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { Cpu, Film, FolderOpen } from "lucide-react";
+import { CircleArrowUp, Cpu, Film, FolderOpen } from "lucide-react";
 import type { ReactNode } from "react";
 import { jobForFile, useStore } from "../store";
 import { cx } from "./ui";
@@ -29,6 +29,7 @@ export function StatusBar() {
   const files = useStore((s) => s.files);
   const jobs = useStore((s) => s.jobs);
   const openSettings = useStore((s) => s.openSettings);
+  const update = useStore((s) => s.update);
 
   const devices = engineInfo?.devices.onnxDevices ?? [];
   // "auto" resolves to CPU for the current model (fastest in our measurements).
@@ -56,6 +57,12 @@ export function StatusBar() {
         <Item onClick={() => openSettings("engine")} title="FFmpeg adds AAC/ALAC export and more input formats">
           <Film size={12} aria-hidden />
           <span className="truncate">{engineInfo.ffmpeg.path ? "FFmpeg found" : "FFmpeg not found"}</span>
+        </Item>
+      )}
+      {update && (
+        <Item onClick={() => openSettings("about")} title="See what is new and install the update">
+          <CircleArrowUp size={12} className="text-brand" aria-hidden />
+          <span className="truncate text-brand">Update {update.version} available</span>
         </Item>
       )}
       <div className="flex-1" />

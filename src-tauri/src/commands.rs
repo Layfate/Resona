@@ -1,15 +1,18 @@
 //! Tauri commands invoked from the frontend.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
+use tokio::sync::Notify;
 
 use crate::engine::{self, EngineManifest};
 use crate::error::{AppError, AppResult};
 use crate::jobs::{Job, JobRequest};
 use crate::settings::Settings;
+use crate::storage;
 use crate::worker::{self, PythonLocation, WorkerEnv, WorkerMsg};
 use crate::AppState;
 
@@ -177,7 +180,55 @@ pub async fn analyze_file(
 ) -> AppResult<Value> {
     let env = env_for(&state)?;
     allow(&app, Path::new(&path));
-    worker::run_simple(&env, &["analyze", &path]).await
+    let cached = std::fs::metadata(&path).ok().map(|meta| {
+        let key = file_key(&path, &meta, env!("CARGO_PKG_VERSION"));
+        state.paths.analyses.join(format!("{key}.json"))
+    });
+    if let Some(data) = cached.as_deref().and_then(storage::read_json) {
+        return Ok(data);
+    }
+    let data = worker::run_simple(&env, &["analyze", &path]).await?;
+    if let Some(file) = cached {
+        if let Err(e) = storage::write_json(&file, &data) {
+            log::warn!("Could not save the analysis: {e}");
+        }
+    }
+    Ok(data)
+}
+
+/// Identifies one version of a file: changes when the file is edited or replaced.
+fn file_key(path: &str, meta: &std::fs::Metadata, extra: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    Sha256::digest(format!("{path}|{}|{modified}|{extra}", meta.len()).as_bytes())
+        .iter()
+        .take(10)
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Remove section previews of earlier sessions and analyses not used for 60 days.
+pub fn clean_caches(paths: &crate::paths::Paths) {
+    let files = |dir: &Path| std::fs::read_dir(dir).into_iter().flatten().flatten();
+    for e in files(&paths.previews) {
+        if e.file_name().to_string_lossy().contains(SECTION) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+    for e in files(&paths.analyses) {
+        let age = e.metadata().and_then(|m| m.modified()).ok();
+        if age
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|a| a.as_secs() > 60 * 86_400)
+        {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -216,21 +267,7 @@ pub async fn playback_path(
             bytes: meta.len(),
         });
     }
-    let modified = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let key = {
-        use sha2::{Digest, Sha256};
-        let digest = Sha256::digest(format!("{path}|{}|{modified}", meta.len()).as_bytes());
-        digest
-            .iter()
-            .take(10)
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()
-    };
+    let key = file_key(&path, &meta, "");
     let preview = state.paths.previews.join(format!("{key}.wav"));
     if !preview.is_file() {
         let env = env_for(&state)?;
@@ -302,6 +339,154 @@ pub fn default_output_dir(app: AppHandle, state: State<'_, AppState>) -> String 
     base.join("Resona").to_string_lossy().into_owned()
 }
 
+/// What the frontend may keep between sessions: the file list and the user's presets.
+const STATE_FILES: &[&str] = &["session", "presets"];
+
+fn state_file(state: &AppState, name: &str) -> AppResult<PathBuf> {
+    if !STATE_FILES.contains(&name) {
+        return Err(AppError::msg("Unknown state file"));
+    }
+    Ok(state.paths.app_data.join(format!("{name}.json")))
+}
+
+/// Saved state, or `null`. Files of the session that no longer exist are left out.
+#[tauri::command]
+pub fn load_state(app: AppHandle, state: State<'_, AppState>, name: String) -> AppResult<Value> {
+    let mut data: Value = storage::read_json(&state_file(&state, &name)?).unwrap_or(Value::Null);
+    if let Some(files) = data.get_mut("files").and_then(Value::as_array_mut) {
+        files.retain(|f| {
+            let path = f.get("path").and_then(Value::as_str).unwrap_or("");
+            let exists = Path::new(path).is_file();
+            if exists {
+                allow(&app, Path::new(path));
+            }
+            exists
+        });
+    }
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn save_state(state: State<'_, AppState>, name: String, value: Value) -> AppResult<()> {
+    storage::write_json(&state_file(&state, &name)?, &value)
+}
+
+const PRESET_BYTES: u64 = 64 * 1024;
+
+/// Write a preset to a file the user chose.
+#[tauri::command]
+pub fn export_preset(path: String, preset: Value) -> AppResult<()> {
+    let path = PathBuf::from(path);
+    if path.extension().and_then(|e| e.to_str()) != Some("json") {
+        return Err(AppError::msg("Preset files end in .json"));
+    }
+    storage::write_json(&path, &preset)
+}
+
+/// Read a preset file; the frontend checks its contents.
+#[tauri::command]
+pub fn import_preset(path: String) -> AppResult<Value> {
+    if std::fs::metadata(&path)?.len() > PRESET_BYTES {
+        return Err(AppError::msg("This is not a Resona preset."));
+    }
+    serde_json::from_slice(&std::fs::read(&path)?)
+        .map_err(|_| AppError::msg("This is not a Resona preset."))
+}
+
+const SECTION: &str = "section-";
+
+/// Render a short section with the current settings. A new preview replaces a running one.
+#[tauri::command]
+pub async fn preview_section(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: String,
+    spec: Value,
+    start: f64,
+    duration: f64,
+) -> AppResult<Value> {
+    let env = env_for(&state)?;
+    let cancel = Arc::new(Notify::new());
+    if let Some(old) = state.preview.lock().unwrap().replace(cancel.clone()) {
+        old.notify_one();
+    }
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let file = |kind: &str| {
+        state
+            .paths
+            .previews
+            .join(format!("{SECTION}{id}-{kind}.wav"))
+    };
+    let (output, original) = (file("enhanced"), file("original"));
+    let mut spec = spec;
+    let job = spec
+        .as_object_mut()
+        .ok_or_else(|| AppError::msg("Invalid preview settings"))?;
+    job.insert("input".into(), input.into());
+    job.insert("output".into(), output.to_string_lossy().into());
+    job.insert("original".into(), original.to_string_lossy().into());
+    job.insert("format".into(), "wav".into());
+    job.insert(
+        "section".into(),
+        serde_json::json!({ "start": start, "duration": duration }),
+    );
+    let events = app.clone();
+    let result = worker::run(
+        env.command(["process", "--job", "-"]),
+        Some(spec.to_string()),
+        Some(cancel.clone()),
+        move |msg| {
+            if let WorkerMsg::Progress { progress, .. } = msg {
+                let _ = events.emit("preview://progress", *progress);
+            }
+        },
+    )
+    .await;
+    {
+        let mut current = state.preview.lock().unwrap();
+        if current.as_ref().is_some_and(|c| Arc::ptr_eq(c, &cancel)) {
+            *current = None;
+        }
+    }
+    if result.is_ok() {
+        allow(&app, &output);
+        allow(&app, &original);
+    } else {
+        for path in [&output, &original] {
+            crate::jobs::remove_temp_files(path);
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    result
+}
+
+#[tauri::command]
+pub fn cancel_preview(state: State<'_, AppState>) {
+    if let Some(cancel) = state.preview.lock().unwrap().take() {
+        cancel.notify_one();
+    }
+}
+
+/// Compact spectrograms of one or two files on shared axes.
+#[tauri::command]
+pub async fn spectrogram(state: State<'_, AppState>, paths: Vec<String>) -> AppResult<Value> {
+    let env = env_for(&state)?;
+    let mut args = vec!["spectrogram"];
+    args.extend(paths.iter().take(2).map(String::as_str));
+    worker::run_simple(&env, &args).await
+}
+
+/// Continue the jobs that were waiting or running when the app closed.
+#[tauri::command]
+pub fn resume_jobs(app: AppHandle, state: State<'_, AppState>) -> usize {
+    let overwrite = state.settings.read().unwrap().overwrite;
+    let count = state.jobs.resume(&app, overwrite);
+    for job in state.jobs.list() {
+        allow(&app, Path::new(&job.output));
+    }
+    count
+}
+
 #[tauri::command]
 pub fn enqueue_jobs(
     app: AppHandle,
@@ -332,8 +517,12 @@ pub fn enqueue_jobs(
 }
 
 #[tauri::command]
-pub fn list_jobs(state: State<'_, AppState>) -> Vec<Job> {
-    state.jobs.list()
+pub fn list_jobs(app: AppHandle, state: State<'_, AppState>) -> Vec<Job> {
+    let jobs = state.jobs.list();
+    for job in &jobs {
+        allow(&app, Path::new(&job.output)); // jobs of an earlier session
+    }
+    jobs
 }
 
 #[tauri::command]

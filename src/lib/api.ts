@@ -10,7 +10,11 @@ import type {
   EngineManifest,
   Job,
   ModelInfo,
+  JobResult,
+  Session,
   Settings,
+  SpectrogramData,
+  UpdateInfo,
 } from "./types";
 
 export const isTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -54,10 +58,23 @@ export const api = {
   expandAudioPaths: (paths: string[]) => invoke<string[]>("expand_audio_paths", { paths }),
   defaultOutputDir: () => invoke<string>("default_output_dir"),
   enqueueJobs: (requests: JobRequest[]) => invoke<Job[]>("enqueue_jobs", { requests }),
+  resumeJobs: () => invoke<number>("resume_jobs"),
   listJobs: () => invoke<Job[]>("list_jobs"),
   cancelJob: (id: string) => invoke<boolean>("cancel_job", { id }),
   cancelAllJobs: () => invoke<void>("cancel_all_jobs"),
   clearJobs: (id?: string) => invoke<void>("clear_jobs", { id }),
+  loadSession: () => invoke<Partial<Session> | null>("load_state", { name: "session" }),
+  saveSession: (value: Session) => invoke<void>("save_state", { name: "session", value }),
+  loadPresets: () => invoke<unknown>("load_state", { name: "presets" }),
+  savePresets: (value: unknown) => invoke<void>("save_state", { name: "presets", value }),
+  exportPreset: (path: string, preset: unknown) => invoke<void>("export_preset", { path, preset }),
+  importPreset: (path: string) => invoke<unknown>("import_preset", { path }),
+  previewSection: (input: string, spec: Record<string, unknown>, start: number, duration: number) =>
+    invoke<JobResult>("preview_section", { input, spec, start, duration }),
+  cancelPreview: () => invoke<void>("cancel_preview"),
+  spectrogram: (paths: string[]) => invoke<SpectrogramData>("spectrogram", { paths }),
+  checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
+  installUpdate: () => invoke<void>("install_update"),
   runBenchmark: (seconds = 30) => invoke<Record<string, unknown>>("run_benchmark", { seconds }),
 };
 
@@ -67,6 +84,10 @@ export const events = {
     listen<EngineEvent>("engine://progress", (e) => cb(e.payload)),
   onModelProgress: (cb: (ev: { id: string; progress: number }) => void): Promise<UnlistenFn> =>
     listen<{ id: string; progress: number }>("models://progress", (e) => cb(e.payload)),
+  onPreviewProgress: (cb: (progress: number) => void): Promise<UnlistenFn> =>
+    listen<number>("preview://progress", (e) => cb(e.payload)),
+  onUpdateProgress: (cb: (progress: number | null) => void): Promise<UnlistenFn> =>
+    listen<number | null>("update://progress", (e) => cb(e.payload)),
 };
 
 export const fileUrl = (path: string) =>

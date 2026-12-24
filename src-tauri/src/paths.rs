@@ -17,6 +17,8 @@ pub struct Paths {
     pub models: PathBuf,
     pub engine: PathBuf,
     pub previews: PathBuf,
+    /// Results of earlier file analyses.
+    pub analyses: PathBuf,
     /// Directory that contains the `resona_worker` Python package.
     pub worker: PathBuf,
 }
@@ -41,6 +43,7 @@ impl Paths {
             models: app_data.join("models"),
             engine: app_data.join("engine"),
             previews: cache.join("previews"),
+            analyses: cache.join("analyses"),
             worker: worker_dir(app),
             app_data,
             config,
@@ -53,6 +56,7 @@ impl Paths {
             &paths.cache,
             &paths.models,
             &paths.previews,
+            &paths.analyses,
         ] {
             std::fs::create_dir_all(dir)?;
         }
