@@ -213,10 +213,7 @@ The feature works, but has not been tested on enough real recordings to promise 
 
 ## How it works
 
-```mermaid
-flowchart LR
-  A[Decode] --> B[Repair<br/>clipping] --> C[Analyse] --> D[Reduce<br/>noise] --> E[Lift<br/>vocals] --> F[Extend<br/>bandwidth] --> G[Match loudness<br/>limit peaks] --> H[Encode<br/>+ tags]
-```
+**Decode → repair clipping → analyse → reduce noise → lift vocals → extend bandwidth → match loudness and limit peaks → encode with tags**
 
 Resona is a [Tauri 2](https://tauri.app) app with a React interface and a Rust core. Each job runs in its own Python worker process, so cancelling stops it at once and a crash during processing does not close the app. Models come from pinned addresses and are verified with SHA-256 before use. More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/MODELS.md](docs/MODELS.md).
 
