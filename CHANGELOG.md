@@ -18,6 +18,7 @@ Previews, tags, a queue that survives a restart, and two optional AI models. An 
 
 ### Changed
 - Clipping detection was rewritten. It now finds clipping in quieter passages, under faint noise and behind MP3 compression, and mistakes loud limited music for clipping less often.
+- Rebuilt peaks are kept to a height that fits their slopes. Lightly clipped music could come out worse than before the repair; on our test songs it is now 2–3 dB closer to the original.
 - Only one copy of Resona runs at a time; opening it again shows the running window.
 
 ### Performance

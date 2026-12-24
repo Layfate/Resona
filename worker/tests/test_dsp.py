@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 from conftest import sine, snr_db
 
+from resona_worker.benchmark import synthetic_music
 from resona_worker.dsp import bandwidth, chunking, declip, dehiss, limiter, loudness
 from resona_worker.dsp.resample import resample
 from resona_worker.dsp.stft import Stft
@@ -234,8 +235,6 @@ def test_detect_cutoff_on_real_mp3_encodes(tmp_path):
     """Round-trip through libsndfile's LAME encoder: lower bitrates cut off lower."""
     import soundfile as sf
 
-    from resona_worker.benchmark import synthetic_music
-
     sr = 44100
     rng = np.random.default_rng(0)
     w = rng.standard_normal((2, sr * 6))
@@ -275,8 +274,6 @@ def test_noise_floor_only_reported_with_quiet_passages():
 # -------------------------------------------------------- clipping detection
 
 def _varied_music(seconds=8.0, sr=44100):
-    from resona_worker.benchmark import synthetic_music
-
     x = synthetic_music(seconds, sr)
     return (x / np.max(np.abs(x))).astype(np.float32)
 
@@ -375,3 +372,31 @@ def test_large_arrays_live_on_disk_and_clean_up(monkeypatch, tmp_path):
     monkeypatch.setattr(buffers, "_KEEP_FREE", 1 << 60)
     with pytest.raises(WorkerError, match="temporary space"):
         buffers.allocate((2, 5000))
+
+
+def test_rebuilt_peaks_follow_their_slopes():
+    t = np.arange(4000) / 100.0
+    true = np.sin(t).astype(np.float32)
+    clipped = np.minimum(true, 0.8)
+    starts, ends = declip._runs(clipped >= 0.8)
+    keep = (starts > 2) & (ends < 3990)
+    starts, ends = starts[keep], ends[keep]
+    # A correct estimate is left alone; a spike is scaled back to about the natural height.
+    good = true.copy()
+    declip._limit_peaks(good, clipped, starts, ends)
+    np.testing.assert_array_equal(good, true)
+    spike = clipped + (true - clipped) * 10
+    declip._limit_peaks(spike, clipped, starts, ends)
+    tops = np.array([spike[s:e].max() for s, e in zip(starts, ends, strict=True)])
+    assert np.all(tops < 1.3) and np.all(tops > 1.0)
+
+
+def test_light_clipping_repair_never_overshoots_wildly():
+    """Noisy, band-limited material used to come back with spikes of twice the true height."""
+    rng = np.random.default_rng(3)
+    x = synthetic_music(6.0, 44100)[0] + rng.standard_normal(6 * 44100) * 0.01
+    x = (x / np.abs(x).max()).astype(np.float32)
+    level = float(np.quantile(np.abs(x), 0.9995))
+    y, repaired = declip.declip(np.clip(x, -level, level)[None])
+    assert repaired > 0
+    assert np.abs(y).max() < 1.5

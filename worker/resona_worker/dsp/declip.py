@@ -64,6 +64,9 @@ class ClipStats:
         }
 
 
+MAX_RISE = 2.0  # rebuilt peaks may rise this much more than their slopes predict
+
+
 def _runs(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Start/end (exclusive) indices of True runs."""
     if not mask.any():
@@ -265,6 +268,24 @@ def _interpolate(win: np.ndarray, unknown: np.ndarray, a: np.ndarray) -> np.ndar
         return None
 
 
+def _limit_peaks(y: np.ndarray, x: np.ndarray, starts: np.ndarray, ends: np.ndarray) -> None:
+    """Scale back rebuilt peaks that rise much further than their slopes suggest, in place.
+
+    A rounded peak that is entered and left with slope ``s`` and is ``w`` samples wide rises
+    about ``s * w / 4``. The AR estimate can overshoot that several times on noisy material.
+    """
+    for s, e in zip(starts, ends, strict=True):
+        if s < 2 or e + 2 > x.size:
+            continue
+        sign = 1.0 if x[s] > 0 else -1.0
+        excess = sign * (y[s:e] - x[s:e])
+        rise = max(sign * float(x[s] - x[s - 2]), 0.0) / 2 + max(sign * float(x[e - 1] - x[e + 1]), 0.0) / 2
+        limit = MAX_RISE * rise / 2 * (e - s + 1) / 4
+        top = float(excess.max())
+        if top > limit:
+            y[s:e] = x[s:e] + sign * excess * (limit / top)
+
+
 def declip_channel(x: np.ndarray, order: int = 32, iterations: int = 4, max_run: int = 600,
                    max_overshoot: float = 3.0, runs: Runs | None = None,
                    on_progress: Callable[[float], None] | None = None) -> tuple[np.ndarray, int]:
@@ -340,6 +361,7 @@ def declip_channel(x: np.ndarray, order: int = 32, iterations: int = 4, max_run:
         if ok:
             y[a0:b0][unknown] = np.clip(win[unknown], -bound, bound)
             repaired += int(unknown.sum())
+    _limit_peaks(y, x, starts, ends)
     if on_progress:
         on_progress(1.0)
     return y, repaired
