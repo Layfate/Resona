@@ -1,6 +1,7 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { CircleArrowUp, Cpu, Film, FolderOpen } from "lucide-react";
 import type { ReactNode } from "react";
+import { tr, trMessage } from "../lib/i18n";
 import { jobForFile, useStore } from "../store";
 import { cx } from "./ui";
 
@@ -37,46 +38,46 @@ export function StatusBar() {
   const done = files.filter((f) => jobForFile(f, jobs)?.status === "done").length;
 
   const engine = engineInfo
-    ? { tone: "bg-ok", text: `AI engine ready · ${device.toUpperCase()}` }
+    ? { tone: "bg-ok", text: tr("AI engine ready · {device}", { device: device.toUpperCase() }) }
     : setup.running
-      ? { tone: "animate-pulse bg-warn", text: `Setting up AI engine · ${setup.title}` }
+      ? { tone: "animate-pulse bg-warn", text: tr("Setting up AI engine · {title}", { title: trMessage(setup.title) }) }
       : engineLoading
-        ? { tone: "animate-pulse bg-warn", text: "Starting AI engine…" }
+        ? { tone: "animate-pulse bg-warn", text: tr("Starting AI engine…") }
         : engineError && appInfo?.python
-          ? { tone: "bg-danger", text: "AI engine error · open settings" }
-          : { tone: "bg-danger", text: "AI engine not installed · set up" };
+          ? { tone: "bg-danger", text: tr("AI engine error · open settings") }
+          : { tone: "bg-danger", text: tr("AI engine not installed · set up") };
 
   return (
-    <footer className="flex h-7 shrink-0 items-stretch gap-1 border-t border-line bg-elev px-2 py-0.5 text-[11.5px]" aria-label="Status">
-      <Item onClick={() => openSettings("engine")} title="AI engine settings">
+    <footer className="flex h-7 shrink-0 items-stretch gap-1 border-t border-line bg-elev px-2 py-0.5 text-[11.5px]" aria-label={tr("Status")}>
+      <Item onClick={() => openSettings("engine")} title={tr("AI engine settings")}>
         <span className={cx("h-2 w-2 shrink-0 rounded-full", engine.tone)} aria-hidden />
         <Cpu size={12} aria-hidden />
         <span className="truncate">{engine.text}</span>
       </Item>
       {engineInfo && (
-        <Item onClick={() => openSettings("engine")} title="FFmpeg adds AAC/ALAC export and more input formats">
+        <Item onClick={() => openSettings("engine")} title={tr("FFmpeg adds AAC/ALAC export and more input formats")}>
           <Film size={12} aria-hidden />
-          <span className="truncate">{engineInfo.ffmpeg.path ? "FFmpeg found" : "FFmpeg not found"}</span>
+          <span className="truncate">{engineInfo.ffmpeg.path ? tr("FFmpeg found") : tr("FFmpeg not found")}</span>
         </Item>
       )}
       {update && (
-        <Item onClick={() => openSettings("about")} title="See what is new and install the update">
+        <Item onClick={() => openSettings("about")} title={tr("See what is new and install the update")}>
           <CircleArrowUp size={12} className="text-brand" aria-hidden />
-          <span className="truncate text-brand">Update {update.version} available</span>
+          <span className="truncate text-brand">{tr("Update {version} available", { version: update.version })}</span>
         </Item>
       )}
       <div className="flex-1" />
       {files.length > 0 && (
         <span className="tabular flex items-center px-2 text-ink-3">
-          {files.length} {files.length === 1 ? "file" : "files"} · {done} enhanced
+          {files.length === 1 ? tr("1 file · {done} enhanced", { done }) : tr("{n} files · {done} enhanced", { n: files.length, done })}
         </span>
       )}
       <Item
         onClick={() => outputDir && void revealItemInDir(outputDir).catch(() => undefined)}
-        title={outputDir ? `Open output folder: ${outputDir}` : undefined}
+        title={outputDir ? tr("Open output folder: {folder}", { folder: outputDir }) : undefined}
       >
         <FolderOpen size={12} aria-hidden />
-        <span className="max-w-[320px] truncate">{outputDir || "No output folder"}</span>
+        <span className="max-w-[320px] truncate">{outputDir || tr("No output folder")}</span>
       </Item>
     </footer>
   );

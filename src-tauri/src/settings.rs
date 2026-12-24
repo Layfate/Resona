@@ -8,6 +8,8 @@ use crate::error::AppResult;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
+    /// Language code (see src/lib/i18n.ts) or "system".
+    pub language: String,
     /// Color theme id (see src/lib/themes.ts) or "system".
     pub theme: String,
     /// "auto" | "cpu" | "cuda" | "directml" | "coreml" | "rocm"
@@ -41,6 +43,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            language: "system".into(),
             theme: "solarized-dark".into(),
             device: "auto".into(),
             threads: 0,
@@ -102,6 +105,9 @@ impl Settings {
         if self.theme.is_empty() || self.theme.len() > 40 {
             self.theme = "solarized-dark".into();
         }
+        if self.language.is_empty() || self.language.len() > 20 {
+            self.language = "system".into();
+        }
         self.python_path = self.python_path.filter(|p| !p.trim().is_empty());
         self.ffmpeg_path = self.ffmpeg_path.filter(|p| !p.trim().is_empty());
         self
@@ -134,5 +140,6 @@ mod tests {
         assert_eq!(s.bit_depth, 24);
         assert_eq!(s.filename_suffix, "_resona");
         assert_eq!(s.theme, "solarized-dark");
+        assert_eq!(s.language, "system");
     }
 }

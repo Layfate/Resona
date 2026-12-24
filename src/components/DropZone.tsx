@@ -1,6 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { AudioLines, FolderPlus, Headphones, SlidersHorizontal, Upload } from "lucide-react";
 import type { ReactNode } from "react";
+import { tr } from "../lib/i18n";
 import { useStore } from "../store";
 import { EngineSetup } from "./EngineSetup";
 import { Logo } from "./Logo";
@@ -9,14 +10,14 @@ import { Button, cx } from "./ui";
 export async function pickFiles(extensions: string[], addFiles: (p: string[]) => Promise<void>) {
   const picked = await open({
     multiple: true,
-    title: "Add audio files",
-    filters: [{ name: "Audio", extensions }],
+    title: tr("Add audio files"),
+    filters: [{ name: tr("Audio"), extensions }],
   });
   if (picked) await addFiles(Array.isArray(picked) ? picked : [picked]);
 }
 
 export async function pickFolder(addFiles: (p: string[]) => Promise<void>) {
-  const dir = await open({ directory: true, title: "Add a folder of audio files" });
+  const dir = await open({ directory: true, title: tr("Add a folder of audio files") });
   if (typeof dir === "string") await addFiles([dir]);
 }
 
@@ -54,22 +55,23 @@ export function DropZone({ dragging }: { dragging: boolean }) {
         <Logo size={72} className="rounded-2xl" />
         <div>
           <div className="text-xl font-semibold tracking-tight text-balance">
-            {dragging ? "Drop to add" : "Drop audio files or folders here"}
+            {dragging ? tr("Drop to add") : tr("Drop audio files or folders here")}
           </div>
           <div className="mx-auto mt-1.5 max-w-md text-sm text-ink-3">
-            {exts
-              .slice(0, 9)
-              .map((e) => e.toUpperCase())
-              .join(" · ")}{" "}
-            and more — processed locally, nothing is uploaded.
+            {tr("{formats} and more — processed locally, nothing is uploaded.", {
+              formats: exts
+                .slice(0, 9)
+                .map((e) => e.toUpperCase())
+                .join(" · "),
+            })}
           </div>
         </div>
         <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
           <Button variant="primary" onClick={() => void pickFiles(exts, addFiles)}>
-            <Upload size={15} /> Browse files
+            <Upload size={15} /> {tr("Browse files")}
           </Button>
           <Button onClick={() => void pickFolder(addFiles)}>
-            <FolderPlus size={15} /> Add folder
+            <FolderPlus size={15} /> {tr("Add folder")}
           </Button>
         </div>
       </div>
@@ -79,10 +81,10 @@ export function DropZone({ dragging }: { dragging: boolean }) {
           <EngineSetup compact />
         </div>
       ) : (
-        <ol className="flex w-full max-w-2xl gap-6 px-2" aria-label="How it works">
-          <Step icon={<AudioLines size={16} />} title="Add audio" text="Each file is analysed for clipping, noise and cut-offs." />
-          <Step icon={<SlidersHorizontal size={16} />} title="Choose a preset" text="Fine-tune the stages on the right if you like." />
-          <Step icon={<Headphones size={16} />} title="Enhance and compare" text="Switch A/B at matched loudness to hear the difference." />
+        <ol className="flex w-full max-w-2xl gap-6 px-2" aria-label={tr("How it works")}>
+          <Step icon={<AudioLines size={16} />} title={tr("Add audio")} text={tr("Each file is analysed for clipping, noise and cut-offs.")} />
+          <Step icon={<SlidersHorizontal size={16} />} title={tr("Choose a preset")} text={tr("Fine-tune the stages on the right if you like.")} />
+          <Step icon={<Headphones size={16} />} title={tr("Enhance and compare")} text={tr("Switch A/B at matched loudness to hear the difference.")} />
         </ol>
       )}
     </div>

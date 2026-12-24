@@ -1,4 +1,5 @@
 // Small, pure formatting helpers (unit-tested in format.test.ts).
+import { msg } from "./i18n";
 
 export function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) seconds = 0;
@@ -59,14 +60,28 @@ export function abGains(lufsA: number | null | undefined, lufsB: number | null |
 }
 
 export const STAGE_LABELS: Record<string, string> = {
-  queued: "Queued",
-  starting: "Starting",
-  load: "Decoding",
-  analyze: "Analysing",
-  declip: "Repairing clipping",
-  model: "Loading model",
-  process: "Enhancing",
-  master: "Loudness & peaks",
-  encode: "Writing file",
-  done: "Done",
+  queued: msg("Queued"),
+  starting: msg("Starting"),
+  load: msg("Decoding"),
+  analyze: msg("Analysing"),
+  declip: msg("Repairing clipping"),
+  model: msg("Loading model"),
+  process: msg("Enhancing"),
+  master: msg("Loudness & peaks"),
+  encode: msg("Writing file"),
+  done: msg("Done"),
+};
+
+/** Short names of the processing steps, for badges and timings. */
+export const STAGE_NAMES: Record<string, string> = {
+  decode: msg("decode"),
+  analysis: msg("analysis"),
+  declip: msg("declip"),
+  resample: msg("resample"),
+  model_load: msg("model load"),
+  denoise: msg("denoise"),
+  vocal: msg("vocal"),
+  bandwidth: msg("bandwidth"),
+  master: msg("master"),
+  encode: msg("encode"),
 };

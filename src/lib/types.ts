@@ -10,6 +10,8 @@ export type BandwidthEngine = "dsp" | "apollo";
 export type ExportFormat = "flac" | "wav" | "aiff" | "mp3" | "ogg" | "opus" | "m4a" | "alac";
 
 export interface Settings {
+  /** A code from i18n.ts, or "system". */
+  language: string;
   theme: Theme;
   device: string;
   threads: number;

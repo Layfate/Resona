@@ -2,6 +2,7 @@ import { LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { api, errorMessage } from "../lib/api";
 import { formatDb, formatHz, formatTime } from "../lib/format";
+import { tr, trMessage } from "../lib/i18n";
 import {
   DIFF_DB,
   RANGE_DB,
@@ -64,7 +65,7 @@ function Plot({ label, data, image, readout }: { label: string; data: Spectrogra
             width={data.columns}
             height={data.rows}
             role="img"
-            aria-label={`${label}: spectrogram, time from left to right, frequency up to ${formatHz(data.maxHz)}`}
+            aria-label={tr("{name}: spectrogram, time from left to right, frequency up to {frequency}", { name: label, frequency: formatHz(data.maxHz) })}
             className="block h-[132px] w-full rounded-md border border-line"
           />
           {hover && cell !== null && (
@@ -143,9 +144,9 @@ export function Spectrogram({ original, enhanced, offsetDb }: { original: string
     const error = loaded?.key === key ? loaded.error : undefined;
     return (
       <div className={`flex h-[160px] items-center justify-center gap-2 text-[13px] ${error ? "text-danger" : "text-ink-3"}`} role="status">
-        {error ?? (
+        {error ? trMessage(error) : (
           <>
-            <LoaderCircle size={15} className="animate-spin" /> Calculating the spectrogram…
+            <LoaderCircle size={15} className="animate-spin" /> {tr("Calculating the spectrogram…")}
           </>
         )}
       </div>
@@ -158,13 +159,13 @@ export function Spectrogram({ original, enhanced, offsetDb }: { original: string
       <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
         {plots.changed ? (
           <Segmented
-            label="Spectrogram view"
+            label={tr("Spectrogram view")}
             size="sm"
             value={view}
             onChange={setView}
             options={[
-              { value: "both", label: "Both versions" },
-              { value: "change", label: "What changed" },
+              { value: "both", label: tr("Both versions") },
+              { value: "change", label: tr("What changed") },
             ]}
           />
         ) : (
@@ -172,8 +173,8 @@ export function Spectrogram({ original, enhanced, offsetDb }: { original: string
         )}
         {showChange ? (
           <Scale
-            from={`Removed −${DIFF_DB} dB`}
-            to={`+${DIFF_DB} dB added`}
+            from={tr("Removed −{n} dB", { n: DIFF_DB })}
+            to={tr("+{n} dB added", { n: DIFF_DB })}
             gradient={`linear-gradient(90deg, ${theme.original}, ${theme.panel}, ${theme.enhanced})`}
           />
         ) : (
@@ -182,18 +183,19 @@ export function Spectrogram({ original, enhanced, offsetDb }: { original: string
       </div>
       {showChange ? (
         <Plot
-          label="Change (enhanced compared with original, at equal loudness)"
+          label={tr("Change (enhanced compared with original, at equal loudness)")}
           data={data}
           image={plots.changed!}
           readout={(cell) => {
             const d = plots.change(cell);
-            return d ? `${formatDb(d, "dB", 0)} ${d > 0 ? "added" : "removed"}` : "Unchanged";
+            const value = formatDb(d, "dB", 0);
+            return d > 0 ? tr("{value} added", { value }) : d < 0 ? tr("{value} removed", { value }) : tr("Unchanged");
           }}
         />
       ) : (
         <>
-          <Plot label="Original" data={data} image={plots.original} readout={db(0)} />
-          {plots.enhanced && <Plot label="Enhanced" data={data} image={plots.enhanced} readout={db(1)} />}
+          <Plot label={tr("Original")} data={data} image={plots.original} readout={db(0)} />
+          {plots.enhanced && <Plot label={tr("Enhanced")} data={data} image={plots.enhanced} readout={db(1)} />}
         </>
       )}
       <div className="tabular flex justify-between pl-10 text-[10px] text-ink-3" aria-hidden>

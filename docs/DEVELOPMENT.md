@@ -32,7 +32,7 @@ Debug builds look for the worker in `../worker` and its interpreter in `worker/.
 
 ```bash
 RESONA_DEMO_DIR=/path/to/folder/with/degraded.mp3+degraded_resona.flac VITE_RESONA_MOCK=1 npm run dev
-# open http://localhost:1420/?scenario=done&theme=clay-dark
+# open http://localhost:1420/?scenario=done&theme=clay-dark&lang=ja
 ```
 
 `src/dev/mock.ts` replaces the backend with Tauri's official IPC mocks and fixtures recorded from the real worker (`src/dev/fixtures/`). Scenarios: `empty`, `loaded`, `processing`, `done`, `settings`, `models`, `library`. This code is excluded from production builds.
@@ -66,7 +66,7 @@ python -m resona_worker bench --seconds 60
 
 | Suite | Command | Covers |
 |---|---|---|
-| Frontend | `npm test` | A/B player loading (long files are streamed), formatting, loudness-match maths, presets and preset files, spectrogram colours, WCAG contrast of every theme |
+| Frontend | `npm test` | A/B player loading (long files are streamed), formatting, loudness-match maths, presets and preset files, spectrogram colours, complete translations, WCAG contrast of every theme |
 | Worker | `cd worker && pytest` | BS.1770 (EBU 3341 cases), true peak, limiter, STFT reconstruction, chunk seamlessness, resampling, declip SNR gain, de-hiss, cut-off detection on real MP3 encodes, CLI end-to-end for every format, alignment to ±1 sample, cancellation without partial files, tags in every format, previews against the full result |
 | Model | `RESONA_MODELS_DIR=… pytest` | DeepFilterNet3 vs the official implementation, SNR improvement, chunked = whole; Apollo vs its PyTorch implementation; Spleeter separation |
 | Backend | `cd src-tauri && cargo test` | settings, saving and resuming the queue, protocol parsing, unique output names, temp cleanup, uv archive extraction, **headless end-to-end queue test** (real worker, completion and cancellation) |

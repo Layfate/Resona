@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import { api, errorCode, errorMessage, events, isTauri, type JobRequest } from "./lib/api";
+import { api, errorCode, errorMessage, errorText, events, isTauri, type JobRequest } from "./lib/api";
 import { basename } from "./lib/format";
+import { msg, setLanguage, tr, trMessage } from "./lib/i18n";
 import { PRESETS, PRESET_ORDER, cloneStages, parsePresetFile, parseStages, parseUserPresets, presetFile, requiredModels } from "./lib/presets";
 import { applyThemeTokens, resolveTheme } from "./lib/themes";
 import type {
@@ -142,7 +143,7 @@ async function ensureModels(): Promise<boolean> {
   for (const model of requiredModels(stages)) {
     const info = engineInfo?.models.find((m) => m.id === model);
     if (info && !info.installed) {
-      toast({ kind: "info", title: `Downloading ${info.name}`, detail: "Required by the selected processing." });
+      toast({ kind: "info", title: tr("Downloading {name}", { name: info.name }), detail: tr("Required by the selected processing.") });
       if (!(await installModel(model))) return false;
     }
   }
@@ -203,6 +204,7 @@ export const useStore = create<State>((set, get) => ({
     }));
     const preset = PRESET_ORDER.find((p) => p === session?.preset) ?? "music";
     applyTheme(settings.theme);
+    await setLanguage(settings.language).catch(() => undefined); // English still works
     window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => applyTheme(get().settings?.theme));
     set({
       appInfo,
@@ -225,8 +227,8 @@ export const useStore = create<State>((set, get) => ({
       set((s) => ({ jobs: { ...s.jobs, [job.id]: job } }));
       if (prev && prev.status !== job.status) {
         const name = basename(job.input);
-        if (job.status === "done") get().toast({ kind: "success", title: "Enhanced", detail: name });
-        if (job.status === "failed") get().toast({ kind: "error", title: `Failed: ${name}`, detail: job.error?.message });
+        if (job.status === "done") get().toast({ kind: "success", title: tr("Enhanced"), detail: name });
+        if (job.status === "failed") get().toast({ kind: "error", title: tr("Failed: {name}", { name }), detail: job.error ? trMessage(job.error.message) : undefined });
       }
     });
     void events.onEngineProgress((ev: EngineEvent) => {
@@ -265,16 +267,16 @@ export const useStore = create<State>((set, get) => ({
   },
 
   async installEngine(variant) {
-    set({ setup: { running: true, step: 0, steps: 4, title: "Preparing", log: [], error: null } });
+    set({ setup: { running: true, step: 0, steps: 4, title: msg("Preparing"), log: [], error: null } });
     try {
       await api.installEngine(variant);
       await get().refreshEngine(true);
-      get().toast({ kind: "success", title: "AI engine ready", detail: `Installed the ${variant.toUpperCase()} engine.` });
+      get().toast({ kind: "success", title: tr("AI engine ready"), detail: tr("Installed the {variant} engine.", { variant: variant.toUpperCase() }) });
       // DeepFilterNet3 is small (8 MB) and powers the AI stages; fetch it right away.
       const dfn = get().engineInfo?.models.find((m) => m.id === "deepfilternet3");
       if (dfn && !dfn.installed) await get().installModel("deepfilternet3");
     } catch (e) {
-      if (errorCode(e) !== "cancelled") get().toast({ kind: "error", title: "Engine setup failed", detail: errorMessage(e) });
+      if (errorCode(e) !== "cancelled") get().toast({ kind: "error", title: tr("Engine setup failed"), detail: errorText(e) });
       set((s) => ({ setup: { ...s.setup, running: false, error: errorMessage(e) } }));
     }
   },
@@ -284,10 +286,10 @@ export const useStore = create<State>((set, get) => ({
     try {
       await api.modelAction("install", id);
       await get().refreshEngine(true);
-      get().toast({ kind: "success", title: "Model installed", detail: "Downloaded and verified (SHA-256)." });
+      get().toast({ kind: "success", title: tr("Model installed"), detail: tr("Downloaded and verified (SHA-256).") });
       return true;
     } catch (e) {
-      get().toast({ kind: "error", title: "Model download failed", detail: errorMessage(e) });
+      get().toast({ kind: "error", title: tr("Model download failed"), detail: errorText(e) });
       return false;
     } finally {
       set((s) => {
@@ -304,11 +306,11 @@ export const useStore = create<State>((set, get) => ({
     try {
       expanded = await api.expandAudioPaths(paths);
     } catch (e) {
-      get().toast({ kind: "error", title: "Could not read files", detail: errorMessage(e) });
+      get().toast({ kind: "error", title: tr("Could not read files"), detail: errorText(e) });
       return;
     }
     if (!expanded.length) {
-      get().toast({ kind: "info", title: "No supported audio files found" });
+      get().toast({ kind: "info", title: tr("No supported audio files found") });
       return;
     }
     const existing = new Set(get().files.map((f) => f.path));
@@ -396,7 +398,7 @@ export const useStore = create<State>((set, get) => ({
       get().applyUserPreset(added.id);
       await storePresets();
     } catch (e) {
-      get().toast({ kind: "error", title: "Could not import the preset", detail: errorMessage(e) });
+      get().toast({ kind: "error", title: tr("Could not import the preset"), detail: errorText(e) });
     }
   },
 
@@ -405,9 +407,9 @@ export const useStore = create<State>((set, get) => ({
     if (!found) return;
     try {
       await api.exportPreset(path, presetFile(found));
-      get().toast({ kind: "success", title: "Preset exported", detail: basename(path) });
+      get().toast({ kind: "success", title: tr("Preset exported"), detail: basename(path) });
     } catch (e) {
-      get().toast({ kind: "error", title: "Could not export the preset", detail: errorMessage(e) });
+      get().toast({ kind: "error", title: tr("Could not export the preset"), detail: errorText(e) });
     }
   },
 
@@ -422,11 +424,12 @@ export const useStore = create<State>((set, get) => ({
     set({ settings: next });
     if ("theme" in patch) applyTheme(next.theme);
     try {
+      if ("language" in patch) await setLanguage(next.language);
       const saved = await api.saveSettings(next);
       set({ settings: saved });
       if ("pythonPath" in patch || "ffmpegPath" in patch) await get().refreshEngine(true);
     } catch (e) {
-      get().toast({ kind: "error", title: "Could not save settings", detail: errorMessage(e) });
+      get().toast({ kind: "error", title: tr("Could not save settings"), detail: errorText(e) });
     }
   },
 
@@ -460,7 +463,7 @@ export const useStore = create<State>((set, get) => ({
       }));
       forgetJobs(files.map((f) => f.jobId)); // the versions these replace
     } catch (e) {
-      get().toast({ kind: "error", title: "Could not start processing", detail: errorMessage(e) });
+      get().toast({ kind: "error", title: tr("Could not start processing"), detail: errorText(e) });
     }
   },
 
@@ -473,7 +476,7 @@ export const useStore = create<State>((set, get) => ({
     try {
       await api.resumeJobs();
     } catch (e) {
-      get().toast({ kind: "error", title: "Could not resume", detail: errorMessage(e) });
+      get().toast({ kind: "error", title: tr("Could not resume"), detail: errorText(e) });
     }
   },
 
@@ -489,7 +492,7 @@ export const useStore = create<State>((set, get) => ({
       const result = await api.previewSection(file.path, spec, start, PREVIEW_SECONDS);
       if (get().files.some((f) => f.id === fileId)) set((s) => ({ previews: { ...s.previews, [fileId]: result } }));
     } catch (e) {
-      if (errorCode(e) !== "cancelled") get().toast({ kind: "error", title: "Preview failed", detail: errorMessage(e) });
+      if (errorCode(e) !== "cancelled") get().toast({ kind: "error", title: tr("Preview failed"), detail: errorText(e) });
     } finally {
       set({ previewing: null });
     }
@@ -503,10 +506,10 @@ export const useStore = create<State>((set, get) => ({
     try {
       const update = await api.checkUpdate();
       set({ update });
-      if (manual && !update) get().toast({ kind: "success", title: "Resona is up to date" });
+      if (manual && !update) get().toast({ kind: "success", title: tr("Resona is up to date") });
     } catch (e) {
       // Being offline is normal; only answer when the user asked.
-      if (manual) get().toast({ kind: "error", title: "Could not check for updates", detail: errorMessage(e) });
+      if (manual) get().toast({ kind: "error", title: tr("Could not check for updates"), detail: errorText(e) });
     }
   },
 
@@ -516,7 +519,7 @@ export const useStore = create<State>((set, get) => ({
       await saveSession();
       await api.installUpdate(); // restarts the app
     } catch (e) {
-      get().toast({ kind: "error", title: "Update not installed", detail: errorMessage(e) });
+      get().toast({ kind: "error", title: tr("Update not installed"), detail: errorText(e) });
     } finally {
       set({ updating: null });
     }
@@ -544,7 +547,7 @@ async function storePresets() {
   try {
     await api.savePresets(userPresets);
   } catch (e) {
-    toast({ kind: "error", title: "Could not save your presets", detail: errorMessage(e) });
+    toast({ kind: "error", title: tr("Could not save your presets"), detail: errorText(e) });
   }
 }
 

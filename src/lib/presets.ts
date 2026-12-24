@@ -1,4 +1,5 @@
 // Mirrors worker/resona_worker/presets.py. Keep both in sync.
+import { msg, tr } from "./i18n";
 import type { PresetId, Stages, UserPreset } from "./types";
 
 export interface PresetDef {
@@ -11,8 +12,8 @@ export interface PresetDef {
 export const PRESETS: Record<Exclude<PresetId, "custom">, PresetDef> = {
   music: {
     id: "music",
-    name: "Music",
-    tagline: "Full mixes — repair, gentle de-hiss, restore air",
+    name: msg("Music"),
+    tagline: msg("Full mixes — repair, gentle de-hiss, restore air"),
     stages: {
       declip: { enabled: true },
       denoise: { enabled: true, engine: "spectral", strength: 0.35 },
@@ -22,8 +23,8 @@ export const PRESETS: Record<Exclude<PresetId, "custom">, PresetDef> = {
   },
   vocals: {
     id: "vocals",
-    name: "Vocals",
-    tagline: "Speech, podcasts, a cappella — AI noise removal",
+    name: msg("Vocals"),
+    tagline: msg("Speech, podcasts, a cappella — AI noise removal"),
     stages: {
       declip: { enabled: true },
       denoise: { enabled: true, engine: "dfn", strength: 0.85 },
@@ -33,8 +34,8 @@ export const PRESETS: Record<Exclude<PresetId, "custom">, PresetDef> = {
   },
   restoration: {
     id: "restoration",
-    name: "Restoration",
-    tagline: "Old & degraded recordings — stronger repair",
+    name: msg("Restoration"),
+    tagline: msg("Old & degraded recordings — stronger repair"),
     stages: {
       declip: { enabled: true },
       denoise: { enabled: true, engine: "spectral", strength: 0.7 },
@@ -63,7 +64,7 @@ export function hasAnyStage(stages: Stages): boolean {
 }
 
 export function presetName(id: PresetId): string {
-  return id === "custom" ? "Custom" : PRESETS[id].name;
+  return tr(id === "custom" ? "Custom" : PRESETS[id].name);
 }
 
 type Loose = Record<string, unknown>;

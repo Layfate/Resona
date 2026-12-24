@@ -1,5 +1,6 @@
 import { memo, useMemo, useRef, useState } from "react";
 import { formatHz } from "../lib/format";
+import { msg, tr, useLanguage } from "../lib/i18n";
 import type { Spectrum } from "../lib/types";
 
 interface Series {
@@ -20,14 +21,15 @@ const FREQ_TICKS = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
  * Hover shows a crosshair with both values; a table view is available.
  */
 export const SpectrumChart = memo(function SpectrumChart({ original, enhanced }: { original: Spectrum; enhanced?: Spectrum }) {
+  useLanguage();
   const [hoverX, setHoverX] = useState<number | null>(null);
   const [table, setTable] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
 
   const series: Series[] = useMemo(
     () => [
-      { key: "original", label: "Original", color: "var(--series-original)", data: original },
-      ...(enhanced ? [{ key: "enhanced" as const, label: "Enhanced", color: "var(--series-enhanced)", data: enhanced }] : []),
+      { key: "original", label: msg("Original"), color: "var(--series-original)", data: original },
+      ...(enhanced ? [{ key: "enhanced" as const, label: msg("Enhanced"), color: "var(--series-enhanced)", data: enhanced }] : []),
     ],
     [original, enhanced],
   );
@@ -72,11 +74,11 @@ export const SpectrumChart = memo(function SpectrumChart({ original, enhanced }:
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
-        <div className="flex items-center gap-4 text-xs text-ink-2" aria-label="Legend">
+        <div className="flex items-center gap-4 text-xs text-ink-2" aria-label={tr("Legend")}>
           {series.map((s) => (
             <span key={s.key} className="flex items-center gap-1.5">
               <span className="h-0.5 w-4 rounded-full" style={{ background: s.color }} />
-              {s.label}
+              {tr(s.label)}
             </span>
           ))}
         </div>
@@ -89,10 +91,10 @@ export const SpectrumChart = memo(function SpectrumChart({ original, enhanced }:
           <table className="tabular w-full text-xs">
             <thead className="sticky top-0 bg-panel-2 text-ink-3">
               <tr>
-                <th className="px-3 py-1.5 text-left font-medium">Frequency</th>
+                <th className="px-3 py-1.5 text-left font-medium">{tr("Frequency")}</th>
                 {series.map((s) => (
                   <th key={s.key} className="px-3 py-1.5 text-right font-medium">
-                    {s.label} (dB)
+                    {tr(s.label)} (dB)
                   </th>
                 ))}
               </tr>
@@ -120,7 +122,7 @@ export const SpectrumChart = memo(function SpectrumChart({ original, enhanced }:
           viewBox={`0 0 ${W} ${H}`}
           className="h-auto w-full overflow-visible"
           role="img"
-          aria-label="Average spectrum of the original and enhanced audio"
+          aria-label={tr("Average spectrum of the original and enhanced audio")}
           onMouseMove={onMove}
           onMouseLeave={() => setHoverX(null)}
         >
@@ -142,7 +144,7 @@ export const SpectrumChart = memo(function SpectrumChart({ original, enhanced }:
           ))}
           {series.map((s, i) => (
             <text key={`l-${s.key}`} x={W - PAD.r + 6} y={labelYs[i] + 3} className="fill-[var(--ink-2)] text-[10px] font-medium">
-              {s.label}
+              {tr(s.label)}
             </text>
           ))}
           {hoverX !== null && hoverF !== null && (
@@ -160,7 +162,7 @@ export const SpectrumChart = memo(function SpectrumChart({ original, enhanced }:
                   <g key={s.key} transform={`translate(8,${26 + i * 14})`}>
                     <rect y={-6} width={8} height={2} rx={1} fill={s.color} />
                     <text x={14} className="fill-[var(--ink-2)] text-[10px]">
-                      {s.label}
+                      {tr(s.label)}
                     </text>
                     <text x={108} textAnchor="end" className="tabular fill-[var(--ink)] text-[10px]">
                       {valueAt(s.data, hoverF).toFixed(1)} dB

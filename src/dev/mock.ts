@@ -7,7 +7,7 @@
  *   VITE_RESONA_MOCK=1 npm run dev   ->   http://localhost:1420/?scenario=done
  *
  * Scenarios: empty | loaded | processing | done | settings | models | library
- * Optional: &theme=<theme id>
+ * Optional: &theme=<theme id> &lang=<language code>
  *
  * `library` shows a batch of files with their real worker results, built by
  * scripts/demo_library.py into RESONA_DEMO_DIR (used for the README screenshots).
@@ -23,6 +23,7 @@ const scenario = params.get("scenario") ?? "empty";
 const DEMO = "/__demo/degraded.mp3";
 
 const settings: Record<string, unknown> = {
+  language: params.get("lang") ?? "en",
   theme: params.get("theme") ?? "solarized-dark",
   device: "auto",
   threads: 0,
@@ -80,7 +81,8 @@ const optional = {
   size: 66541845,
   sample_rate: 44100,
   description: "Rebuilds music damaged by strong lossy compression, such as low-bitrate MP3.",
-  limitations: "Only used when the audio is cut off below 17 kHz.",
+  limitations:
+    "Helps clearly at 64 kbps, little at 128 kbps, and makes better files worse, so Resona only uses it when the audio is cut off below 17 kHz. About half real-time speed on a CPU; a GPU engine is ~10 times faster.",
   experimental: true,
   installed: false,
 };

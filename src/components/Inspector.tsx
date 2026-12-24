@@ -1,6 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { Folder, History, Mic, Music2, SlidersHorizontal, Sparkles, Wand2 } from "lucide-react";
 import type { ReactNode } from "react";
+import { tr } from "../lib/i18n";
 import { PRESETS, PRESET_ORDER, hasAnyStage, presetName } from "../lib/presets";
 import type { ExportFormat, PresetId } from "../lib/types";
 import { jobForFile, useStore } from "../store";
@@ -95,25 +96,25 @@ export function Inspector() {
   const anyStage = hasAnyStage(stages);
 
   const pickOutput = async () => {
-    const dir = await open({ directory: true, defaultPath: outputDir || undefined, title: "Choose output folder" });
+    const dir = await open({ directory: true, defaultPath: outputDir || undefined, title: tr("Choose output folder") });
     if (typeof dir === "string") await setOutputDir(dir);
   };
 
   const hint = !engineInfo
-    ? "Set up the AI engine to start enhancing."
+    ? tr("Set up the AI engine to start enhancing.")
     : !anyStage
-      ? "Turn on at least one processing stage."
+      ? tr("Turn on at least one processing stage.")
       : !selected
-        ? "Add a file to enhance it."
+        ? tr("Add a file to enhance it.")
         : selectedJob?.status === "done"
-          ? "Enhancing again replaces the comparison with a new version."
+          ? tr("Enhancing again replaces the comparison with a new version.")
           : null;
 
   return (
-    <aside className="flex h-full w-[296px] shrink-0 flex-col border-l border-line bg-elev xl:w-[328px]" aria-label="Processing">
+    <aside className="flex h-full w-[296px] shrink-0 flex-col border-l border-line bg-elev xl:w-[328px]" aria-label={tr("Processing")}>
       <div className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
-        <Section title="Preset" aside={preset === "custom" && !userPreset ? <Badge>Edited</Badge> : null}>
-          <div role="radiogroup" aria-label="Preset" className="grid grid-cols-2 gap-1.5">
+        <Section title={tr("Preset")} aside={preset === "custom" && !userPreset ? <Badge>{tr("Edited")}</Badge> : null}>
+          <div role="radiogroup" aria-label={tr("Preset")} className="grid grid-cols-2 gap-1.5">
             {PRESET_ORDER.map((id) => {
               const active = preset === id;
               return (
@@ -124,7 +125,7 @@ export function Inspector() {
                   aria-checked={active}
                   onClick={() => setPreset(id)}
                   className={cx(
-                    "flex h-9 items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition-colors",
+                    "flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium transition-colors xl:gap-2 xl:px-3 [&>svg]:shrink-0",
                     active
                       ? "border-accent/60 bg-accent-soft text-brand"
                       : "border-line text-ink-2 hover:border-line-strong hover:bg-panel-2 hover:text-ink",
@@ -139,76 +140,76 @@ export function Inspector() {
           <PresetManager />
           <p className="mt-2.5 text-[12px] leading-relaxed text-ink-3">
             {userPreset
-              ? `Your saved preset “${userPreset.name}”.`
+              ? tr("Your saved preset “{name}”.", { name: userPreset.name })
               : preset === "custom"
-              ? "Your own combination of stages. Pick a preset to start over from its defaults."
-              : PRESETS[preset].tagline}
+              ? tr("Your own combination of stages. Pick a preset to start over from its defaults.")
+              : tr(PRESETS[preset].tagline)}
           </p>
         </Section>
 
-        <Section title="Processing">
+        <Section title={tr("Processing")}>
           <div className="divide-y divide-line">
             <Stage
-              title="Repair clipping"
+              title={tr("Repair clipping")}
               kind="DSP"
-              hint="Rebuilds flattened peaks with AR interpolation, also where MP3 compression hid the clipping. Skipped when none is found."
+              hint={tr("Rebuilds flattened peaks with AR interpolation, also where MP3 compression hid the clipping. Skipped when none is found.")}
               enabled={stages.declip.enabled}
               onToggle={(v) => updateStage("declip", { enabled: v })}
             />
             <Stage
-              title="Noise reduction"
+              title={tr("Noise reduction")}
               kind={stages.denoise.engine === "dfn" ? "AI" : "DSP"}
               hint={
                 stages.denoise.engine === "dfn"
-                  ? "DeepFilterNet3 neural denoiser — best for speech and vocals."
-                  : "Music-safe spectral de-hiss with a gain floor; protects instruments."
+                  ? tr("DeepFilterNet3 neural denoiser — best for speech and vocals.")
+                  : tr("Music-safe spectral de-hiss with a gain floor; protects instruments.")
               }
               enabled={stages.denoise.enabled}
               onToggle={(v) => updateStage("denoise", { enabled: v })}
             >
               <Segmented
-                label="Noise reduction engine"
+                label={tr("Noise reduction engine")}
                 size="sm"
                 value={stages.denoise.engine}
                 onChange={(v) => updateStage("denoise", { engine: v })}
                 options={[
-                  { value: "spectral", label: "Music-safe", title: "Spectral de-hiss (DSP)" },
-                  { value: "dfn", label: "AI · DeepFilterNet3", title: "Neural speech/vocal denoiser" },
+                  { value: "spectral", label: tr("Music-safe"), title: tr("Spectral de-hiss (DSP)") },
+                  { value: "dfn", label: "AI · DeepFilterNet3", title: tr("Neural speech/vocal denoiser") },
                 ]}
               />
               <Slider
-                label="Strength"
+                label={tr("Strength")}
                 min={0.05}
                 max={1}
                 step={0.05}
                 value={stages.denoise.strength}
                 onChange={(v) => updateStage("denoise", { strength: v })}
-                format={(v) => (stages.denoise.engine === "dfn" && v >= 0.99 ? "Max" : `${Math.round(v * 100)}%`)}
+                format={(v) => (stages.denoise.engine === "dfn" && v >= 0.99 ? tr("Max") : `${Math.round(v * 100)}%`)}
               />
             </Stage>
             <Stage
-              title="Vocal clarity"
+              title={tr("Vocal clarity")}
               kind="AI"
               hint={
                 stages.vocal.engine === "stems"
-                  ? "Separates the vocals of a song with Spleeter and lifts them — instruments are never removed. Experimental."
-                  : "Isolates the centre vocal with DeepFilterNet3 and lifts it — instruments are never removed."
+                  ? tr("Separates the vocals of a song with Spleeter and lifts them — instruments are never removed. Experimental.")
+                  : tr("Isolates the centre vocal with DeepFilterNet3 and lifts it — instruments are never removed.")
               }
               enabled={stages.vocal.enabled}
               onToggle={(v) => updateStage("vocal", { enabled: v })}
             >
               <Segmented
-                label="Vocal clarity engine"
+                label={tr("Vocal clarity engine")}
                 size="sm"
                 value={stages.vocal.engine}
                 onChange={(v) => updateStage("vocal", { engine: v })}
                 options={[
-                  { value: "dfn", label: "Centre voice", title: "DeepFilterNet3: speech and centred vocals" },
-                  { value: "stems", label: "Song · Spleeter", title: "Vocal separation trained on music (39 MB download)" },
+                  { value: "dfn", label: tr("Centre voice"), title: tr("DeepFilterNet3: speech and centred vocals") },
+                  { value: "stems", label: tr("Song · Spleeter"), title: tr("Vocal separation trained on music (39 MB download)") },
                 ]}
               />
               <Slider
-                label="Vocal lift"
+                label={tr("Vocal lift")}
                 min={0.5}
                 max={6}
                 step={0.5}
@@ -218,28 +219,31 @@ export function Inspector() {
               />
             </Stage>
             <Stage
-              title="Bandwidth extension"
+              title={tr("Bandwidth extension")}
               kind={stages.bandwidth.engine === "apollo" ? "AI" : "DSP"}
               hint={
                 stages.bandwidth.engine === "apollo"
-                  ? `Rebuilds heavily compressed music (cut off below 17 kHz); better files are left alone. Experimental.${hasGpu ? "" : " Takes about twice the song’s length on this computer."}`
-                  : "Detects codec/low-rate cut-offs and synthesises the missing top octave. Estimates, not recovered data."
+                  ? [
+                      tr("Rebuilds heavily compressed music (cut off below 17 kHz); better files are left alone. Experimental."),
+                      hasGpu ? "" : tr("Takes about twice the song’s length on this computer."),
+                    ].join(" ")
+                  : tr("Detects codec/low-rate cut-offs and synthesises the missing top octave. Estimates, not recovered data.")
               }
               enabled={stages.bandwidth.enabled}
               onToggle={(v) => updateStage("bandwidth", { enabled: v })}
             >
               <Segmented
-                label="Bandwidth extension engine"
+                label={tr("Bandwidth extension engine")}
                 size="sm"
                 value={stages.bandwidth.engine}
                 onChange={(v) => updateStage("bandwidth", { engine: v })}
                 options={[
-                  { value: "dsp", label: "Fast", title: "Spectral band replication (DSP)" },
-                  { value: "apollo", label: "AI · Apollo", title: "Neural restoration of lossy music (67 MB download)" },
+                  { value: "dsp", label: tr("Fast"), title: tr("Spectral band replication (DSP)") },
+                  { value: "apollo", label: "AI · Apollo", title: tr("Neural restoration of lossy music (67 MB download)") },
                 ]}
               />
               <Slider
-                label="Intensity"
+                label={tr("Intensity")}
                 min={0.1}
                 max={1}
                 step={0.05}
@@ -260,41 +264,41 @@ export function Inspector() {
               onClick={() => openSettings("general")}
               className="rounded text-[12px] text-ink-3 transition-colors hover:text-ink"
             >
-              More options
+              {tr("More options")}
             </button>
           }
         >
-          Output
+          {tr("Output")}
         </SectionHeading>
         {settings && (
           <div className="space-y-2.5">
             <div className="flex gap-2">
               <Select
-                label="Format"
+                label={tr("Format")}
                 className="min-w-0 flex-1"
                 value={settings.format}
                 onChange={(v) => updateSettings({ format: v })}
                 options={FORMATS.map((f) => ({
                   value: f.value,
-                  label: f.ffmpeg && !hasFfmpeg ? `${f.label} (needs FFmpeg)` : f.label,
+                  label: f.ffmpeg && !hasFfmpeg ? tr("{format} (needs FFmpeg)", { format: f.label }) : f.label,
                   disabled: f.ffmpeg && !hasFfmpeg,
                 }))}
               />
               {format.value === "alac" ? null : format.lossless ? (
                 <Select
-                  label="Bit depth"
+                  label={tr("Bit depth")}
                   className="w-[112px]"
                   value={settings.bitDepth}
                   onChange={(v) => updateSettings({ bitDepth: v })}
                   options={[
-                    { value: 16, label: "16-bit" },
-                    { value: 24, label: "24-bit" },
-                    ...(format.value === "flac" ? [] : [{ value: 32 as const, label: "32-bit float" }]),
+                    { value: 16, label: tr("{n}-bit", { n: 16 }) },
+                    { value: 24, label: tr("{n}-bit", { n: 24 }) },
+                    ...(format.value === "flac" ? [] : [{ value: 32 as const, label: tr("32-bit float") }]),
                   ]}
                 />
               ) : (
                 <Select
-                  label="Bitrate"
+                  label={tr("Bitrate")}
                   className="w-[112px]"
                   value={settings.bitrateKbps}
                   onChange={(v) => updateSettings({ bitrateKbps: v })}
@@ -305,10 +309,10 @@ export function Inspector() {
             <div className="flex h-9 items-center gap-1 rounded-lg border border-line bg-panel-2 pl-2.5 pr-1">
               <Folder size={14} className="shrink-0 text-ink-3" aria-hidden />
               <span className="selectable min-w-0 flex-1 truncate text-xs text-ink-2" title={outputDir}>
-                {outputDir || "Choose a folder"}
+                {outputDir || tr("Choose a folder")}
               </span>
               <Button size="sm" variant="ghost" className="h-7 px-2" onClick={pickOutput}>
-                Change
+                {tr("Change")}
               </Button>
             </div>
           </div>
@@ -319,15 +323,15 @@ export function Inspector() {
           className="mt-3.5! w-full"
           disabled={!selected || selectedBusy || !anyStage || !engineInfo}
           onClick={() => selected && enhance([selected.id])}
-          title={selected ? `Enhance ${selected.name}` : undefined}
+          title={selected ? tr("Enhance {name}", { name: selected.name }) : undefined}
         >
           <Wand2 size={17} />
-          {selectedBusy ? "Enhancing…" : selectedJob?.status === "done" ? "Enhance again" : "Enhance"}
+          {selectedBusy ? tr("Enhancing…") : selectedJob?.status === "done" ? tr("Enhance again") : tr("Enhance")}
         </Button>
         {pending.length > 1 && (
           <Button className="w-full" disabled={!engineInfo || !anyStage} onClick={() => enhance(pending.map((f) => f.id))}>
             <Sparkles size={15} />
-            Enhance all {pending.length} files
+            {tr("Enhance all {n} files", { n: pending.length })}
           </Button>
         )}
         {hint && <p className="text-center text-[11.5px] leading-snug text-ink-3">{hint}</p>}

@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 Previews, tags, a queue that survives a restart, and two optional AI models. An installed engine and models keep working.
 
 ### Added
+- **12 languages**: English, Simplified Chinese, Spanish, Brazilian Portuguese, Japanese, Korean, German, French, Russian, Indonesian, Vietnamese and Filipino. Resona follows the system language; choose another in *Settings → Appearance & output*. The translations have not been reviewed by native speakers yet, so corrections are welcome.
 - **Preview 15 s**: hear the current settings on a section from the playhead without processing the whole file.
 - **Tags and cover art** are copied to the exported file in every format. Before, most formats lost the tags, and cover art was never copied.
 - The file list, results, selected preset and stages return after a restart. Files that were being processed can be resumed, also after a crash.

@@ -3,6 +3,8 @@
 // with the dataviz palette validator against each theme's panel surface, and
 // text contrast is enforced by themes.test.ts.
 
+import { msg } from "./i18n";
+
 export type ThemeId =
   | "solarized-dark"
   | "solarized-light"
@@ -54,7 +56,7 @@ export const THEMES: ThemeDef[] = [
   {
     id: "solarized-dark",
     name: "Solarized Dark",
-    description: "Low-glare, warm-tinted dark. Easy on the eyes for long sessions.",
+    description: msg("Low-glare, warm-tinted dark. Easy on the eyes for long sessions."),
     scheme: "dark",
     tokens: {
       bg: "#002b36",
@@ -84,7 +86,7 @@ export const THEMES: ThemeDef[] = [
   {
     id: "solarized-light",
     name: "Solarized Light",
-    description: "The classic cream paper look with the same calm accents.",
+    description: msg("The classic cream paper look with the same calm accents."),
     scheme: "light",
     tokens: {
       bg: "#fdf6e3",
@@ -114,7 +116,7 @@ export const THEMES: ThemeDef[] = [
   {
     id: "dark-modern",
     name: "Dark Modern",
-    description: "Neutral code-editor dark with a blue accent.",
+    description: msg("Neutral code-editor dark with a blue accent."),
     scheme: "dark",
     tokens: {
       bg: "#1f1f1f",
@@ -144,7 +146,7 @@ export const THEMES: ThemeDef[] = [
   {
     id: "light-modern",
     name: "Light Modern",
-    description: "Clean code-editor light with a blue accent.",
+    description: msg("Clean code-editor light with a blue accent."),
     scheme: "light",
     tokens: {
       bg: "#f8f8f8",
@@ -174,7 +176,7 @@ export const THEMES: ThemeDef[] = [
   {
     id: "clay-dark",
     name: "Clay Dark",
-    description: "Warm charcoal with a terracotta accent — soft and relaxed.",
+    description: msg("Warm charcoal with a terracotta accent — soft and relaxed."),
     scheme: "dark",
     tokens: {
       bg: "#262624",
@@ -204,7 +206,7 @@ export const THEMES: ThemeDef[] = [
   {
     id: "clay-light",
     name: "Clay Light",
-    description: "Warm ivory paper with a terracotta accent.",
+    description: msg("Warm ivory paper with a terracotta accent."),
     scheme: "light",
     tokens: {
       bg: "#faf9f5",
@@ -234,7 +236,7 @@ export const THEMES: ThemeDef[] = [
   {
     id: "graphite",
     name: "Graphite",
-    description: "Minimal monochrome dark — content first, no color noise.",
+    description: msg("Minimal monochrome dark — content first, no color noise."),
     scheme: "dark",
     tokens: {
       bg: "#212121",
@@ -264,7 +266,7 @@ export const THEMES: ThemeDef[] = [
   {
     id: "paper",
     name: "Paper",
-    description: "Minimal monochrome light — crisp white with black accents.",
+    description: msg("Minimal monochrome light — crisp white with black accents."),
     scheme: "light",
     tokens: {
       bg: "#ffffff",
@@ -294,7 +296,7 @@ export const THEMES: ThemeDef[] = [
   {
     id: "resona-cyan",
     name: "Resona Cyan",
-    description: "The original deep navy with vivid cyan accents.",
+    description: msg("The original deep navy with vivid cyan accents."),
     scheme: "dark",
     tokens: {
       bg: "#090c11",

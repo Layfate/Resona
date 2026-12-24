@@ -27,6 +27,7 @@ What Resona does today, how fast it is, and where it falls short. Each feature i
 | **Models: download, cache, verify** | ✅ Working | Pinned immutable URLs, SHA-256 checks of each archive *and* every file, and safe extraction. |
 | **GPU acceleration** | 🧪 Experimental | NVIDIA (CUDA) and DirectML engines install and run. For the current model, the **CPU is as fast or faster** ([measurements](#performance)), so CPU is the default. Apple Core ML is included in the CPU engine on macOS (untested). |
 | **Themes** | ✅ Working | Solarized Dark (default), Solarized Light, Dark/Light Modern, Clay Dark/Light, Graphite, Paper and Resona Cyan, plus Match System. Every theme is contrast-tested. |
+| **Languages** | ✅ Working | English and 11 translations, following the system language or chosen in Settings. All text of the app is translated, including known error messages; log files, raw error details and the Windows installer stay in English. Not yet reviewed by native speakers. |
 | **Platforms** | ⚠️ Partially verified | Built and tested on **Windows 11**. macOS (Apple Silicon and Intel) and Linux builds are produced by CI but **have not been verified by hand yet**. |
 
 ## AI engine options

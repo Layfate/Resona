@@ -1,4 +1,5 @@
 import { Check, MonitorSmartphone } from "lucide-react";
+import { tr } from "../lib/i18n";
 import { THEMES, resolveTheme, type ThemeDef } from "../lib/themes";
 import { cx } from "./ui";
 
@@ -57,13 +58,13 @@ export function ThemePicker({ value, onChange }: { value: string; onChange: (id:
   );
   const sys = resolveTheme("system", prefersLight);
   return (
-    <div role="radiogroup" aria-label="Color theme" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-      {THEMES.map((t) => card(t.id, current === t.id, t.name, t.description, <Preview theme={t} />))}
+    <div role="radiogroup" aria-label={tr("Color theme")} className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+      {THEMES.map((t) => card(t.id, current === t.id, t.name, tr(t.description), <Preview theme={t} />))}
       {card(
         "system",
         current === "system",
-        "Match system",
-        "Solarized Dark or Light, following your OS setting.",
+        tr("Match system"),
+        tr("Solarized Dark or Light, following your OS setting."),
         <div className="relative">
           <Preview theme={sys} />
           <span className="absolute right-2 top-2 rounded-md bg-black/40 p-1 text-white">

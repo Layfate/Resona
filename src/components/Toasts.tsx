@@ -1,4 +1,5 @@
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
+import { tr } from "../lib/i18n";
 import { useStore } from "../store";
 import { cx } from "./ui";
 
@@ -22,7 +23,7 @@ export function Toasts() {
             <div className={cx("text-[13px] font-medium", t.kind === "error" && "text-danger")}>{t.title}</div>
             {t.detail && <div className="selectable mt-0.5 break-words text-xs text-ink-3">{t.detail}</div>}
           </div>
-          <button type="button" aria-label="Dismiss" onClick={() => dismiss(t.id)} className="shrink-0 text-ink-3 hover:text-ink">
+          <button type="button" aria-label={tr("Dismiss")} onClick={() => dismiss(t.id)} className="shrink-0 text-ink-3 hover:text-ink">
             <X size={14} />
           </button>
         </div>

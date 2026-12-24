@@ -8,12 +8,14 @@ import { Library } from "./components/Library";
 import { StatusBar } from "./components/StatusBar";
 import { Toasts } from "./components/Toasts";
 import { isTauri } from "./lib/api";
+import { tr, useLanguage } from "./lib/i18n";
 import { analyzePending, useStore } from "./store";
 
 // Settings (theme gallery, engine and model management) load on first open.
 const SettingsDialog = lazy(() => import("./components/SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
 
 export default function App() {
+  useLanguage(); // everything below is rendered again in the new language
   const ready = useStore((s) => s.ready);
   const init = useStore((s) => s.init);
   const files = useStore((s) => s.files);
@@ -64,14 +66,14 @@ export default function App() {
     <div className="flex h-full flex-col">
       <div className="flex min-h-0 flex-1">
         <Library />
-        <main className="relative flex min-w-0 flex-1 flex-col" aria-label="Workspace">
+        <main className="relative flex min-w-0 flex-1 flex-col" aria-label={tr("Workspace")}>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {selected ? <ComparePanel key={`${selected.id}|${preview?.output ?? ""}`} file={selected} preview={preview} /> : <DropZone dragging={dragging} />}
           </div>
           {dragging && files.length > 0 && (
             <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-accent bg-accent-soft">
               <div className="rounded-lg bg-elev px-4 py-2 text-[15px] font-semibold text-brand shadow-[var(--shadow)]">
-                Drop to add to the list
+                {tr("Drop to add to the list")}
               </div>
             </div>
           )}

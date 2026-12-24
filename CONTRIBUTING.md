@@ -26,9 +26,19 @@ Thanks for helping. Resona aims to be a trustworthy, local and free audio restor
    ```
 5. Open a pull request that describes what changed, how you tested it, and before/after measurements for audio changes.
 
+## Translations
+
+Each language is one file in `src/locales/`, with the English text as the key. To correct a translation, edit the text on the right and keep placeholders such as `{name}`. You can do this on GitHub without setting up the project.
+
+* In the UI, wrap text in `tr("English text")`, or in `msg("…")` for constants that are passed to `tr` later.
+* Messages from Rust and Python stay in English there. List the ones users can see in `src/lib/backendMessages.ts`.
+* To add a language, add it to `LANGUAGES` in `src/lib/i18n.ts` and create its file.
+* `npm test` reports missing, unused and mismatched texts.
+* Preview with `&lang=de` in the browser preview ([docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)).
+
 ## Where things live
 
-* UI: `src/` (React components in `src/components`, the state store in `src/store.ts`, themes in `src/lib/themes.ts`)
+* UI: `src/` (React components in `src/components`, the state store in `src/store.ts`, themes in `src/lib/themes.ts`, translations in `src/locales`)
 * Backend: `src-tauri/src/`
 * Audio processing: `worker/resona_worker/`
 

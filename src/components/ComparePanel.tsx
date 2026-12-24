@@ -19,8 +19,9 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, errorMessage, fileUrl } from "../lib/api";
-import { abGains, formatBytes, formatDb, formatHz, formatTime, STAGE_LABELS } from "../lib/format";
+import { api, errorText, fileUrl } from "../lib/api";
+import { abGains, formatBytes, formatDb, formatHz, formatTime, STAGE_LABELS, STAGE_NAMES } from "../lib/format";
+import { tr, trMessage } from "../lib/i18n";
 import { ABPlayer, type Side } from "../lib/player";
 import { mix, useThemeColors } from "../lib/useThemeColors";
 import type { Analysis, Job, JobResult } from "../lib/types";
@@ -58,34 +59,35 @@ function Diagnosis({ analysis }: { analysis: Analysis }) {
   const c = analysis.clipping;
   items.push(
     c.isClipped
-      ? { tone: "warn", text: "Clipping detected", detail: `${(c.clippedFraction * 100).toFixed(2)}% of samples in ${c.runs} runs` }
+      ? { tone: "warn", text: tr("Clipping detected"), detail: tr("{percent}% of samples in {n} runs", { percent: (c.clippedFraction * 100).toFixed(2), n: c.runs }) }
       : c.isSoftened
         ? {
             tone: "warn",
-            text: "Clipping hidden by compression",
-            detail: "Peaks look cut off, although lossy encoding (e.g. MP3) blurred them",
+            text: tr("Clipping hidden by compression"),
+            detail: tr("Peaks look cut off, although lossy encoding (e.g. MP3) blurred them"),
           }
-        : { tone: "ok", text: "No clipping detected", detail: "Peaks have a natural shape" },
+        : { tone: "ok", text: tr("No clipping detected"), detail: tr("Peaks have a natural shape") },
   );
   const bw = analysis.bandwidth;
   items.push(
     bw.bandLimited
       ? {
           tone: "warn",
-          text: `Band-limited at ${formatHz(bw.cutoffHz)}`,
-          detail: bw.cutoffHz < 12000 ? "Typical of low-bitrate or low-rate audio" : "Typical of lossy compression (e.g. MP3)",
+          text: tr("Band-limited at {frequency}", { frequency: formatHz(bw.cutoffHz) }),
+          detail: bw.cutoffHz < 12000 ? tr("Typical of low-bitrate or low-rate audio") : tr("Typical of lossy compression (e.g. MP3)"),
         }
-      : { tone: "ok", text: "Full bandwidth", detail: `Content up to ${formatHz(bw.nyquistHz)}` },
+      : { tone: "ok", text: tr("Full bandwidth"), detail: tr("Content up to {frequency}", { frequency: formatHz(bw.nyquistHz) }) },
   );
   const nf = analysis.noiseFloorDb;
   if (nf !== null && Number.isFinite(nf)) {
+    const detail = tr("{level} in quiet passages", { level: formatDb(nf, "dBFS") });
     items.push(
       nf > -55
-        ? { tone: "warn", text: "Audible noise floor", detail: `${formatDb(nf, "dBFS")} in quiet passages` }
-        : { tone: "ok", text: "Low noise floor", detail: `${formatDb(nf, "dBFS")} in quiet passages` },
+        ? { tone: "warn", text: tr("Audible noise floor"), detail }
+        : { tone: "ok", text: tr("Low noise floor"), detail },
     );
   } else {
-    items.push({ tone: "neutral", text: "Noise floor not measurable", detail: "No quiet passages to measure it in" });
+    items.push({ tone: "neutral", text: tr("Noise floor not measurable"), detail: tr("No quiet passages to measure it in") });
   }
   return (
     <ul className="space-y-2">
@@ -102,7 +104,7 @@ function Diagnosis({ analysis }: { analysis: Analysis }) {
           </span>
           <div>
             <div className="text-[13.5px] font-medium">
-              <span className="sr-only">{it.tone === "warn" ? "Issue: " : it.tone === "ok" ? "OK: " : "Info: "}</span>
+              <span className="sr-only">{it.tone === "warn" ? tr("Issue:") : it.tone === "ok" ? tr("OK:") : tr("Info:")} </span>
               {it.text}
             </div>
             <div className="text-xs text-ink-3">{it.detail}</div>
@@ -114,14 +116,14 @@ function Diagnosis({ analysis }: { analysis: Analysis }) {
 }
 
 function ResultSummary({ result }: { result: JobResult }) {
-  const t = result.timings;
+  const stage = (key: string) => tr(STAGE_NAMES[key] ?? key);
   const used = Object.entries(result.stages)
     .filter(([, v]) => (v as { enabled: boolean }).enabled)
     .map(([k]) => k);
   const skipped = Object.entries(result.details)
     .filter(([, v]) => typeof v?.skipped === "string")
-    .map(([k, v]) => `${k}: ${v.skipped as string}`)
-    .concat(Object.entries(result.details).flatMap(([k, v]) => (typeof v?.note === "string" ? [`${k}: ${v.note}`] : [])));
+    .map(([k, v]) => `${stage(k)}: ${trMessage(v.skipped as string)}`)
+    .concat(Object.entries(result.details).flatMap(([k, v]) => (typeof v?.note === "string" ? [`${stage(k)}: ${trMessage(v.note)}`] : [])));
   const isAi = (s: string) =>
     s === "vocal" ||
     (s === "denoise" && result.stages.denoise.engine === "dfn") ||
@@ -129,18 +131,18 @@ function ResultSummary({ result }: { result: JobResult }) {
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-3">
-        <Stat label="Loudness" value={formatDb(result.outputLufs, "LUFS")} sub={`in ${formatDb(result.inputLufs, "LUFS")}`} />
-        <Stat label="True peak" value={formatDb(result.outputTruePeakDb, "dBTP")} sub={`in ${formatDb(result.inputTruePeakDb, "dBTP")}`} />
+        <Stat label={tr("Loudness")} value={formatDb(result.outputLufs, "LUFS")} sub={tr("in {level}", { level: formatDb(result.inputLufs, "LUFS") })} />
+        <Stat label={tr("True peak")} value={formatDb(result.outputTruePeakDb, "dBTP")} sub={tr("in {level}", { level: formatDb(result.inputTruePeakDb, "dBTP") })} />
         <Stat
-          label="Speed"
-          value={result.realtimeFactor ? `${result.realtimeFactor.toFixed(1)}× realtime` : "—"}
+          label={tr("Speed")}
+          value={result.realtimeFactor ? tr("{speed}× realtime", { speed: result.realtimeFactor.toFixed(1) }) : "—"}
           sub={`${result.elapsed.toFixed(1)} s · ${result.device.toUpperCase()}`}
         />
       </div>
       <div className="flex flex-wrap gap-1.5">
         {used.map((s) => (
           <Badge key={s} tone={isAi(s) ? "ai" : "dsp"}>
-            {s}
+            {stage(s)}
           </Badge>
         ))}
         <Badge>
@@ -161,17 +163,17 @@ function ResultSummary({ result }: { result: JobResult }) {
           ))}
           {result.warnings.map((w) => (
             <li key={w} className="flex gap-1.5 text-warn">
-              <TriangleAlert size={13} className="mt-px shrink-0" /> {w}
+              <TriangleAlert size={13} className="mt-px shrink-0" /> {trMessage(w)}
             </li>
           ))}
         </ul>
       )}
       <details className="text-xs text-ink-3">
-        <summary className="cursor-pointer select-none hover:text-ink">Stage timings</summary>
+        <summary className="cursor-pointer select-none hover:text-ink">{tr("Stage timings")}</summary>
         <div className="tabular mt-2 grid grid-cols-2 gap-x-6 gap-y-0.5">
-          {Object.entries(t).map(([k, v]) => (
+          {Object.entries(result.timings).map(([k, v]) => (
             <div key={k} className="flex justify-between">
-              <span>{k}</span>
+              <span>{stage(k)}</span>
               <span>{v.toFixed(2)} s</span>
             </div>
           ))}
@@ -197,14 +199,14 @@ function EnhancedLane({ file, job, loadingB }: { file: FileItem; job?: Job; load
         <div className="min-w-0 max-w-md flex-1">
           <div className="mb-1.5 flex items-center justify-between gap-3">
             <span className="truncate font-medium">
-              {job.status === "queued" ? "Waiting in queue" : (STAGE_LABELS[job.stage] ?? job.message)}
+              {job.status === "queued" ? tr("Waiting in queue") : STAGE_LABELS[job.stage] ? tr(STAGE_LABELS[job.stage]) : trMessage(job.message)}
             </span>
             <span className="tabular text-ink-3">{Math.round(job.progress * 100)}%</span>
           </div>
           <ProgressBar value={job.progress} indeterminate={job.status === "queued"} />
         </div>
         <Button size="sm" variant="ghost" onClick={() => void cancelFile(file.id)}>
-          <Square size={12} /> Cancel
+          <Square size={12} /> {tr("Cancel")}
         </Button>
       </div>
     );
@@ -214,11 +216,11 @@ function EnhancedLane({ file, job, loadingB }: { file: FileItem; job?: Job; load
       <div className={cx(box, "justify-between border-danger/40 bg-danger/5")} role="alert">
         <CircleAlert size={18} className="shrink-0 text-danger" />
         <div className="selectable min-w-0 flex-1">
-          <div className="font-medium text-danger">Processing failed</div>
-          <div className="line-clamp-2 text-xs text-ink-2">{job.error?.message ?? job.message}</div>
+          <div className="font-medium text-danger">{tr("Processing failed")}</div>
+          <div className="line-clamp-2 text-xs text-ink-2">{trMessage(job.error?.message ?? job.message)}</div>
         </div>
         <Button size="sm" disabled={!canEnhance} onClick={() => void enhance([file.id])}>
-          <RotateCcw size={13} /> Try again
+          <RotateCcw size={13} /> {tr("Try again")}
         </Button>
       </div>
     );
@@ -226,15 +228,15 @@ function EnhancedLane({ file, job, loadingB }: { file: FileItem; job?: Job; load
   if (job?.status === "done" && loadingB) {
     return (
       <div className={cx(box, "border-line text-ink-3")}>
-        <LoaderCircle size={15} className="animate-spin" /> Loading the enhanced audio…
+        <LoaderCircle size={15} className="animate-spin" /> {tr("Loading the enhanced audio…")}
       </div>
     );
   }
   return (
     <div className={cx(box, "border-line text-ink-3")}>
-      <span>{job?.status === "cancelled" ? "Cancelled." : job?.status === "interrupted" ? "Interrupted when Resona closed." : "Not enhanced yet."}</span>
+      <span>{job?.status === "cancelled" ? tr("Cancelled") : job?.status === "interrupted" ? tr("Interrupted when Resona closed") : tr("Not enhanced yet")}</span>
       <Button size="sm" disabled={!canEnhance || !file.analysis} onClick={() => void enhance([file.id])}>
-        <Wand2 size={14} /> Enhance with {presetName(preset)}
+        <Wand2 size={14} /> {tr("Enhance with {preset}", { preset: presetName(preset) })}
       </Button>
     </div>
   );
@@ -262,8 +264,8 @@ function PreviewControl({ file, start }: { file: FileItem; start: () => number }
     return (
       <span className="flex items-center gap-2 text-xs text-ink-2" role="status">
         <LoaderCircle size={14} className="animate-spin text-brand" />
-        <span className="tabular">Preview {Math.round(previewing.progress * 100)}%</span>
-        <IconButton label="Cancel preview" className="h-7 w-7" onClick={() => void api.cancelPreview()}>
+        <span className="tabular">{tr("Preview {percent}%", { percent: Math.round(previewing.progress * 100) })}</span>
+        <IconButton label={tr("Cancel preview")} className="h-7 w-7" onClick={() => void api.cancelPreview()}>
           <Square size={12} />
         </IconButton>
       </span>
@@ -273,10 +275,10 @@ function PreviewControl({ file, start }: { file: FileItem; start: () => number }
     <Button
       size="sm"
       disabled={!canPreview || !!previewing || !file.analysis}
-      title={`Hear the current settings on ${PREVIEW_SECONDS} seconds from the playhead, without processing the whole file`}
+      title={tr("Hear the current settings on {n} seconds from the playhead, without processing the whole file", { n: PREVIEW_SECONDS })}
       onClick={() => void preview(file.id, start())}
     >
-      <Timer size={14} /> Preview {PREVIEW_SECONDS} s
+      <Timer size={14} /> {tr("Preview {n} s", { n: PREVIEW_SECONDS })}
     </Button>
   );
 }
@@ -348,7 +350,7 @@ export function ComparePanel({ file, preview }: { file: FileItem; preview?: JobR
       } catch (e) {
         if (!cancelled) {
           setAState("error");
-          toast({ kind: "error", title: "Playback unavailable", detail: errorMessage(e) });
+          toast({ kind: "error", title: tr("Playback unavailable"), detail: errorText(e) });
         }
       }
     })();
@@ -378,7 +380,7 @@ export function ComparePanel({ file, preview }: { file: FileItem; preview?: JobR
       } catch (e) {
         if (!cancelled) {
           setBLoaded({ path: outputPath, ok: false });
-          toast({ kind: "error", title: "Cannot play the enhanced file", detail: errorMessage(e) });
+          toast({ kind: "error", title: tr("Cannot play the enhanced file"), detail: errorText(e) });
         }
       }
     })();
@@ -471,7 +473,7 @@ export function ComparePanel({ file, preview }: { file: FileItem; preview?: JobR
     ? [
         info.format.toUpperCase(),
         `${(info.sampleRate / 1000).toFixed(info.sampleRate % 1000 ? 1 : 0)} kHz`,
-        info.channels === 1 ? "Mono" : info.channels === 2 ? "Stereo" : `${info.channels} ch`,
+        info.channels === 1 ? tr("Mono") : info.channels === 2 ? tr("Stereo") : tr("{n} ch", { n: info.channels }),
         formatTime(info.duration),
         analysis?.loudnessLufs != null ? formatDb(analysis.loudnessLufs, "LUFS") : null,
       ].filter(Boolean)
@@ -479,7 +481,8 @@ export function ComparePanel({ file, preview }: { file: FileItem; preview?: JobR
   const lanes = [
     {
       side: "a" as const,
-      label: "Original",
+      label: tr("Original"),
+      listen: tr("Listen to the original (A)"),
       peaks: section?.inputPeaks ?? analysis?.peaks,
       color: colors.original,
       ready: loaded.a,
@@ -488,7 +491,8 @@ export function ComparePanel({ file, preview }: { file: FileItem; preview?: JobR
     },
     {
       side: "b" as const,
-      label: "Enhanced",
+      label: tr("Enhanced"),
+      listen: tr("Listen to the enhanced version (B)"),
       peaks: result?.outputPeaks,
       color: colors.enhanced,
       ready: loaded.b,
@@ -517,16 +521,16 @@ export function ComparePanel({ file, preview }: { file: FileItem; preview?: JobR
               <span className="truncate pr-1">{meta.join(" · ")}</span>
             ) : file.analyzing ? (
               <span className="flex items-center gap-1.5">
-                <LoaderCircle size={13} className="animate-spin" /> Analysing…
+                <LoaderCircle size={13} className="animate-spin" /> {tr("Analysing…")}
               </span>
             ) : file.analysisError ? (
-              <span className="text-danger">{file.analysisError}</span>
+              <span className="text-danger">{trMessage(file.analysisError)}</span>
             ) : null}
           </div>
         </div>
         {result && !section && (
           <Button size="sm" onClick={() => void revealItemInDir(result.output).catch(() => undefined)}>
-            <FolderOpen size={14} /> Show file
+            <FolderOpen size={14} /> {tr("Show file")}
           </Button>
         )}
       </div>
@@ -535,16 +539,16 @@ export function ComparePanel({ file, preview }: { file: FileItem; preview?: JobR
         <div className="flex items-center gap-2.5 rounded-lg border border-accent/60 bg-accent-soft py-1.5 pl-3.5 pr-1.5 text-[13px]" role="status">
           <Timer size={15} className="shrink-0 text-brand" aria-hidden />
           <span className="tabular min-w-0 flex-1 text-ink">
-            Preview of {formatTime(section.start)}–{formatTime(section.start + section.duration)}. Nothing has been exported.
+            {tr("Preview of {from}–{to}. Nothing has been exported.", { from: formatTime(section.start), to: formatTime(section.start + section.duration) })}
           </span>
           <Button size="sm" variant="ghost" onClick={() => closePreview(file.id)}>
-            <X size={14} /> Back to the full file
+            <X size={14} /> {tr("Back to the full file")}
           </Button>
         </div>
       )}
 
       {/* Waveforms + transport */}
-      <section className="panel overflow-hidden" aria-label="A/B comparison">
+      <section className="panel overflow-hidden" aria-label={tr("A/B comparison")}>
         {lanes.map((lane) => {
           const isActive = active === lane.side && lane.ready;
           return (
@@ -558,7 +562,7 @@ export function ComparePanel({ file, preview }: { file: FileItem; preview?: JobR
                   disabled={!lane.ready}
                   onClick={() => choose(lane.side)}
                   aria-pressed={isActive}
-                  title={`Listen to ${lane.label.toLowerCase()} (${lane.side.toUpperCase()})`}
+                  title={lane.listen}
                   className={cx(
                     "-ml-1.5 flex items-center gap-2 rounded-md px-1.5 py-0.5 text-[13px] font-semibold transition-colors disabled:cursor-default",
                     isActive ? "text-ink" : "text-ink-2 enabled:hover:text-ink",
@@ -570,7 +574,7 @@ export function ComparePanel({ file, preview }: { file: FileItem; preview?: JobR
                 </button>
                 {isActive && loaded.b && (
                   <span className="animate-in flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-brand">
-                    <Headphones size={11} /> Listening
+                    <Headphones size={11} /> {tr("Listening")}
                   </span>
                 )}
                 <span className="tabular ml-auto text-[11.5px] text-ink-3">{lane.sub}</span>
@@ -591,7 +595,7 @@ export function ComparePanel({ file, preview }: { file: FileItem; preview?: JobR
                 <EnhancedLane file={file} job={job} loadingB={loading.b} />
               ) : (
                 <div className="flex h-[96px] items-center justify-center rounded-lg border border-dashed border-line text-[13px] text-ink-3">
-                  {file.analyzing ? "Reading waveform…" : (file.analysisError ?? "Waveform appears after analysis")}
+                  {file.analyzing ? tr("Reading waveform…") : file.analysisError ? trMessage(file.analysisError) : tr("Waveform appears after analysis")}
                 </div>
               )}
             </div>
@@ -600,13 +604,13 @@ export function ComparePanel({ file, preview }: { file: FileItem; preview?: JobR
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 xl:px-4">
           <div className="flex items-center gap-1.5">
-            <IconButton label="Back to start" onClick={() => seek(0)} disabled={!loaded.a}>
+            <IconButton label={tr("Back to start")} onClick={() => seek(0)} disabled={!loaded.a}>
               <SkipBack size={16} />
             </IconButton>
             <button
               type="button"
-              aria-label={playing ? "Pause" : "Play"}
-              title="Play / pause (Space)"
+              aria-label={playing ? tr("Pause") : tr("Play")}
+              title={tr("Play / pause (Space)")}
               onClick={togglePlay}
               disabled={!loaded.a}
               className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[0_4px_14px_-6px_var(--accent)] transition-[transform,background-color] duration-150 hover:bg-accent-strong active:scale-95 disabled:opacity-40"
@@ -624,21 +628,21 @@ export function ComparePanel({ file, preview }: { file: FileItem; preview?: JobR
             </span>
           </div>
           <Segmented
-            label="Listen to"
+            label={tr("Listen to")}
             value={active}
             onChange={choose}
             options={[
-              { value: "a", label: "Original", title: "Original (A)" },
-              { value: "b", label: loading.b ? "Loading…" : "Enhanced", title: "Enhanced (B, Tab toggles)", disabled: !loaded.b },
+              { value: "a", label: tr("Original"), title: tr("Original (A)") },
+              { value: "b", label: loading.b ? tr("Loading…") : tr("Enhanced"), title: tr("Enhanced (B, Tab toggles)"), disabled: !loaded.b },
             ]}
           />
           <label
             className="flex items-center gap-2 text-xs text-ink-2"
-            title="Play both versions at the same integrated loudness, so you hear the processing rather than a volume change."
+            title={tr("Play both versions at the same integrated loudness, so you hear the processing rather than a volume change.")}
           >
-            <Switch checked={matched} onChange={(v) => void updateSettings({ loudnessMatchedAb: v })} label="Loudness-matched comparison" />
+            <Switch checked={matched} onChange={(v) => void updateSettings({ loudnessMatchedAb: v })} label={tr("Loudness-matched comparison")} />
             <Scale size={14} className="text-ink-3" aria-hidden />
-            Match loudness
+            {tr("Match loudness")}
             {levelOffset && <span className="tabular text-[11px] text-ink-3">({levelOffset})</span>}
           </label>
           {(section || duration > PREVIEW_SECONDS + 5) && (
@@ -648,7 +652,7 @@ export function ComparePanel({ file, preview }: { file: FileItem; preview?: JobR
             <Volume2 size={15} className="text-ink-3" aria-hidden />
             <input
               type="range"
-              aria-label="Volume"
+              aria-label={tr("Volume")}
               className="slider w-20"
               min={0}
               max={1}
@@ -662,21 +666,22 @@ export function ComparePanel({ file, preview }: { file: FileItem; preview?: JobR
       </section>
 
       <div className="grid gap-4 @2xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <Card title="Diagnosis">
+        <Card title={tr("Diagnosis")}>
           {analysis ? (
             <Diagnosis analysis={analysis} />
           ) : (
-            <div className="text-[13px] text-ink-3">{file.analyzing ? "Analysing the recording…" : "No analysis yet."}</div>
+            <div className="text-[13px] text-ink-3">{file.analyzing ? tr("Analysing the recording…") : tr("No analysis yet.")}</div>
           )}
         </Card>
-        <Card title={section ? "Preview result" : result ? "Result" : "Before you enhance"}>
+        <Card title={section ? tr("Preview result") : result ? tr("Result") : tr("Before you enhance")}>
           {result ? (
             <ResultSummary result={result} />
           ) : (
             <p className="max-w-prose text-[13px] leading-relaxed text-ink-2">
-              Pick a preset on the right and press <span className="font-semibold text-ink">Enhance</span>. Processing runs
-              locally on your computer. Loudness is matched to the original and true peaks are kept below{" "}
-              {formatDb(settings?.truePeakDb ?? -1, "dBTP")}, so the comparison is fair and nothing clips.
+              {tr(
+                "Pick a preset on the right and press “{enhance}”. Processing runs locally on your computer. Loudness is matched to the original and true peaks are kept below {level}, so the comparison is fair and nothing clips.",
+                { enhance: tr("Enhance"), level: formatDb(settings?.truePeakDb ?? -1, "dBTP") },
+              )}
             </p>
           )}
         </Card>
@@ -684,16 +689,16 @@ export function ComparePanel({ file, preview }: { file: FileItem; preview?: JobR
 
       {analysis && (
         <Card
-          title={chart === "average" ? "Average spectrum" : "Spectrogram"}
+          title={chart === "average" ? tr("Average spectrum") : tr("Spectrogram")}
           aside={
             <Segmented
-              label="Spectrum view"
+              label={tr("Spectrum view")}
               size="sm"
               value={chart}
               onChange={setChart}
               options={[
-                { value: "average", label: "Average" },
-                { value: "time", label: "Over time" },
+                { value: "average", label: tr("Average") },
+                { value: "time", label: tr("Over time") },
               ]}
             />
           }

@@ -51,6 +51,7 @@ Resona shows its work. In the screenshot above, the flattened peaks of the origi
 - **Fair A/B comparison**: synchronised waveforms, instant switching and loudness matching, so you hear the processing, not a volume change. Spectrograms show what was added and removed.
 - **Safe output**: loudness matched to the original, a −1 dBTP true-peak limit, and originals never overwritten.
 - **Batch processing** of files and folders. Exports WAV, FLAC, AIFF, MP3, Ogg and Opus, plus AAC/ALAC with FFmpeg. Tags and cover art are kept, and an interrupted queue can be resumed.
+- **12 languages**: English, 简体中文, Español, Português (Brasil), 日本語, 한국어, Deutsch, Français, Русский, Bahasa Indonesia, Tiếng Việt and Filipino. [Corrections are welcome](CONTRIBUTING.md#translations).
 - **Presets** for Music, Vocals and Restoration, your own presets to save and share, nine themes, and GPU engines *(experimental; the CPU is fastest today)*.
 
 The full status of each feature, benchmarks and known limitations are in [docs/FEATURES.md](docs/FEATURES.md).

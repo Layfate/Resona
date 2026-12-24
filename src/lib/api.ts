@@ -1,6 +1,7 @@
 // Typed wrappers around the Tauri commands exposed by src-tauri/src/commands.rs.
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { trMessage } from "./i18n";
 import type {
   AppInfo,
   Analysis,
@@ -24,6 +25,9 @@ export function errorMessage(e: unknown): string {
   if (e && typeof e === "object" && "message" in e) return String((e as BackendError).message);
   return String(e);
 }
+
+/** The message in the language of the app. */
+export const errorText = (e: unknown) => trMessage(errorMessage(e));
 
 export function errorCode(e: unknown): string | undefined {
   if (e && typeof e === "object" && "code" in e) return String((e as BackendError).code);
